@@ -1,0 +1,85 @@
+#!/usr/bin/env node
+import { parseArgs } from 'node:util';
+import { startBackground } from './background.js';
+import { serveDashboard } from './dashboard.js';
+import { createRun, executeRun } from './engine.js';
+import { serveMcp } from './mcp.js';
+import { getRun, listRuns } from './store.js';
+import type { Command, Provider } from './types.js';
+
+const help = `agent-hive run "objective" [--agent codex|claude] [--cwd path] [--background]
+agent-hive resume <id> [--background]
+agent-hive status <id>
+agent-hive list
+agent-hive ui [--port 4321]
+agent-hive mcp [--cwd path] [--agent codex|claude]
+
+Pass --check '["npm","test"]' multiple times to choose verification commands.
+Set AGENT_HIVE_HOME or use --data-dir to choose where runs are saved.`;
+
+async function main() {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: {
+      agent: { type: 'string' }, cwd: { type: 'string' }, 'data-dir': { type: 'string' },
+      check: { type: 'string', multiple: true }, attempts: { type: 'string' },
+      background: { type: 'boolean' }, json: { type: 'boolean' },
+      port: { type: 'string' }, help: { type: 'boolean', short: 'h' },
+    },
+  });
+  const [command, ...args] = positionals;
+  const directory = values['data-dir'];
+  if (values.help || !command) { console.log(help); return; }
+  if (command === 'mcp') return serveMcp(directory, values.cwd, values.agent as Provider | undefined);
+  if (command === 'ui') {
+    const port = Number(values.port ?? 4321);
+    if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Invalid port');
+    const dashboard = await serveDashboard(port, directory);
+    console.log(dashboard.url);
+    return;
+  }
+  if (command === 'list') {
+    console.log(JSON.stringify(listRuns(directory).map(({ id, objective, status, stage }) => ({ id, objective, status, stage })), null, 2));
+    return;
+  }
+  if (command === 'status') { console.log(JSON.stringify(getRun(args[0] ?? '', directory), null, 2)); return; }
+  if (command !== 'run' && command !== 'resume') throw new Error(`Unknown command ${command}\n${help}`);
+  const run = command === 'run' ? await createRun({
+    objective: args.join(' '), cwd: values.cwd, provider: values.agent as Provider | undefined,
+    checks: values.check?.map(value => JSON.parse(value) as Command),
+    maxAttempts: values.attempts === undefined ? undefined : Number(values.attempts),
+    factoryDirectory: directory,
+  }) : getRun(args[0] ?? '', directory);
+  if (values.background) {
+    if (run.status !== 'completed' && run.status !== 'running') await startBackground(run.id, directory);
+    console.log(JSON.stringify({ id: run.id, status: run.status }));
+    return;
+  }
+  const controller = new AbortController();
+  const interrupt = () => controller.abort(new Error('Run interrupted. Resume to continue.'));
+  process.once('SIGINT', interrupt);
+  process.once('SIGTERM', interrupt);
+  if (!values.json) console.error(`Run ${run.id}`);
+  let updated = '';
+  const watch = values.json ? undefined : setInterval(() => {
+    const current = getRun(run.id, directory);
+    if (current.updatedAt === updated) return;
+    updated = current.updatedAt;
+    console.error(`[${current.stage}] ${current.events.at(-1)?.message ?? current.status}`);
+  }, 1200);
+  try {
+    const result = await executeRun(run.id, { factoryDirectory: directory, signal: controller.signal });
+    console.log(values.json ? JSON.stringify(result, null, 2)
+      : `${result.status} · ${result.explanation ?? result.review?.summary ?? result.id}`);
+    if (result.status !== 'completed') process.exitCode = result.status === 'interrupted' ? 130 : 1;
+  } finally {
+    clearInterval(watch);
+    process.removeListener('SIGINT', interrupt);
+    process.removeListener('SIGTERM', interrupt);
+  }
+}
+
+main().catch(error => {
+  console.error(error.message);
+  process.exitCode = 1;
+});

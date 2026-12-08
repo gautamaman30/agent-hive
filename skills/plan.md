@@ -1,0 +1,5 @@
+Inspect the project without changing files. Identify user-visible behavior, constraints, and existing patterns. Break the objective into the smallest coherent implementation steps, and define specific acceptance criteria covering the main behavior and meaningful edge cases.
+
+Decide whether parallel engineering investigation saves time. Give independent specialists tightly scoped assignments only when they can work concurrently on distinct questions, such as an algorithm or invariant, test edge cases, or a separate subsystem's integration contract. Use no specialists for straightforward changes. Every specialist must produce a concrete finding the implementer can act on.
+
+Return a JSON object with string arrays named "steps", "criteria", and "assignments". Choose up to five skill IDs from the supplied directory for implementation and review in "skills". For each assignment include its exact text as a key in "specialistSkills", with an array of up to five relevant IDs. Prefer specific procedures that could affect a design choice or reveal an error. Empty arrays are valid.

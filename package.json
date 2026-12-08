@@ -1,0 +1,16 @@
+{
+  "name": "agent-hive",
+  "version": "0.1.0",
+  "description": "Local workflows for Codex and Claude Code with verification and a live dashboard",
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "bin": { "agent-hive": "./dist/cli.js" },
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "files": ["dist", "skills", "ui", "README.md"],
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node --test",
+    "prepack": "npm run build"
+  },
+  "devDependencies": { "@types/node": "22.15.3", "typescript": "5.8.3" }
+}

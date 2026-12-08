@@ -1,0 +1,635 @@
+{
+  "algorithms": {
+    "binary-search": [
+      "monotone",
+      "bisection",
+      "lower bound"
+    ],
+    "dynamic-programming": [
+      "memoization",
+      "optimal substructure",
+      "recurrence"
+    ],
+    "graph-traversal": [
+      "graph",
+      "bfs",
+      "dfs",
+      "reachability"
+    ],
+    "shortest-path": [
+      "dijkstra",
+      "shortest path",
+      "negative weight"
+    ],
+    "dependency-order": [
+      "topological",
+      "dependency graph",
+      "dag"
+    ],
+    "greedy-choice": [
+      "greedy",
+      "interval scheduling",
+      "exchange argument"
+    ],
+    "amortized-analysis": [
+      "amortized",
+      "resizing",
+      "monotonic queue"
+    ],
+    "streaming-algorithms": [
+      "reservoir sampling",
+      "sketch",
+      "streaming estimate"
+    ],
+    "string-matching": [
+      "substring",
+      "prefix function",
+      "trie",
+      "pattern matching"
+    ],
+    "numerical-stability": [
+      "floating point",
+      "cancellation",
+      "roundoff",
+      "conditioning"
+    ]
+  },
+  "application-engineering": {
+    "api-contracts": [
+      "api design",
+      "public api",
+      "request schema"
+    ],
+    "component-boundaries": [
+      "component architecture",
+      "module boundary",
+      "dependency inversion"
+    ],
+    "accessibility": [
+      "accessibility",
+      "screen reader",
+      "keyboard navigation"
+    ],
+    "reactive-state": [
+      "reactive state",
+      "stale response",
+      "async ui"
+    ],
+    "incremental-rendering": [
+      "dashboard",
+      "live update",
+      "incremental rendering"
+    ],
+    "cli-contracts": [
+      "command line",
+      "cli",
+      "exit code"
+    ],
+    "configuration": [
+      "configuration",
+      "environment variable",
+      "config precedence"
+    ],
+    "compatibility": [
+      "backward compatibility",
+      "legacy record",
+      "existing caller"
+    ],
+    "release-engineering": [
+      "release",
+      "versioning",
+      "rollout"
+    ],
+    "localization": [
+      "localization",
+      "locale",
+      "internationalization"
+    ]
+  },
+  "concurrency": {
+    "linearizability": [
+      "linearizable",
+      "atomic operation",
+      "concurrent map"
+    ],
+    "deadlock-prevention": [
+      "deadlock",
+      "lock order",
+      "mutex"
+    ],
+    "optimistic-concurrency": [
+      "compare and swap",
+      "version conflict",
+      "optimistic lock"
+    ],
+    "structured-cancellation": [
+      "abortsignal",
+      "cancellation",
+      "interrupt"
+    ],
+    "work-queues": [
+      "worker pool",
+      "task queue",
+      "concurrency limit"
+    ],
+    "fair-scheduling": [
+      "starvation",
+      "fairness",
+      "priority queue"
+    ],
+    "bounded-retries": [
+      "retry",
+      "exponential backoff",
+      "jitter"
+    ],
+    "idempotent-operations": [
+      "idempotent",
+      "deduplication",
+      "replay"
+    ],
+    "actor-model": [
+      "actor",
+      "mailbox",
+      "message ordering"
+    ],
+    "race-detection": [
+      "race condition",
+      "shared mutable",
+      "interleaving"
+    ]
+  },
+  "data-engineering": {
+    "index-design": [
+      "database index",
+      "query plan",
+      "composite index"
+    ],
+    "transaction-isolation": [
+      "transaction isolation",
+      "write skew",
+      "serializable"
+    ],
+    "online-migrations": [
+      "database migration",
+      "backfill",
+      "online migration"
+    ],
+    "cursor-pagination": [
+      "cursor pagination",
+      "keyset",
+      "pagination"
+    ],
+    "event-time": [
+      "watermark",
+      "event time",
+      "late event"
+    ],
+    "incremental-pipelines": [
+      "incremental pipeline",
+      "change data capture",
+      "cdc"
+    ],
+    "data-quality": [
+      "data quality",
+      "null rate",
+      "domain constraint"
+    ],
+    "columnar-storage": [
+      "parquet",
+      "columnar",
+      "row group"
+    ],
+    "entity-resolution": [
+      "entity matching",
+      "record linkage",
+      "entity resolution"
+    ],
+    "data-lineage": [
+      "lineage",
+      "dataset version",
+      "reproducible dataset"
+    ]
+  },
+  "distributed-systems": {
+    "consensus": [
+      "consensus",
+      "raft",
+      "quorum"
+    ],
+    "replication-lag": [
+      "replica lag",
+      "read replica",
+      "eventual consistency"
+    ],
+    "logical-time": [
+      "lamport",
+      "vector clock",
+      "causal order"
+    ],
+    "shard-partitioning": [
+      "sharding",
+      "consistent hashing",
+      "partition key"
+    ],
+    "distributed-leases": [
+      "lease",
+      "fencing token",
+      "distributed lock"
+    ],
+    "delivery-semantics": [
+      "at least once",
+      "exactly once",
+      "message delivery"
+    ],
+    "saga-recovery": [
+      "saga",
+      "compensating transaction",
+      "workflow rollback"
+    ],
+    "cache-consistency": [
+      "cache invalidation",
+      "stale cache",
+      "cache key"
+    ],
+    "load-shedding": [
+      "overload",
+      "load shedding",
+      "circuit breaker"
+    ],
+    "schema-evolution": [
+      "rolling upgrade",
+      "schema evolution",
+      "wire compatibility"
+    ]
+  },
+  "languages-and-foundations": {
+    "parsing": [
+      "parser",
+      "grammar",
+      "syntax tree"
+    ],
+    "type-systems": [
+      "type inference",
+      "subtyping",
+      "type checker"
+    ],
+    "intermediate-representation": [
+      "ssa",
+      "compiler ir",
+      "control flow graph"
+    ],
+    "compiler-optimization": [
+      "constant folding",
+      "compiler optimization",
+      "dead code"
+    ],
+    "state-machines": [
+      "state machine",
+      "lifecycle state",
+      "transition"
+    ],
+    "formal-invariants": [
+      "invariant",
+      "model checking",
+      "temporal logic"
+    ],
+    "constraint-solving": [
+      "constraint solver",
+      "sat",
+      "integer programming"
+    ],
+    "probabilistic-analysis": [
+      "probability",
+      "monte carlo",
+      "randomized algorithm"
+    ],
+    "precision-and-units": [
+      "fixed point",
+      "decimal",
+      "units of measure"
+    ],
+    "unicode-processing": [
+      "unicode",
+      "grapheme",
+      "normalization",
+      "case folding"
+    ]
+  },
+  "llm-systems": {
+    "token-budgeting": [
+      "token budget",
+      "context window",
+      "prompt length"
+    ],
+    "structured-decoding": [
+      "json schema",
+      "structured output",
+      "tool arguments"
+    ],
+    "session-continuity": [
+      "agent session",
+      "session resume",
+      "conversation history"
+    ],
+    "tool-orchestration": [
+      "tool calling",
+      "mcp",
+      "agent workflow",
+      "tool use"
+    ],
+    "retrieval-indexing": [
+      "rag",
+      "retrieval",
+      "index documents",
+      "chunking"
+    ],
+    "hybrid-retrieval": [
+      "hybrid search",
+      "bm25",
+      "vector search"
+    ],
+    "reranking": [
+      "reranker",
+      "reranking",
+      "cross encoder"
+    ],
+    "grounded-generation": [
+      "grounding",
+      "citation",
+      "grounded answer"
+    ],
+    "agent-evaluation": [
+      "agent eval",
+      "trajectory",
+      "task success"
+    ],
+    "prompt-evaluation": [
+      "prompt evaluation",
+      "prompt regression",
+      "llm judge"
+    ]
+  },
+  "machine-learning": {
+    "objective-design": [
+      "loss function",
+      "training objective",
+      "surrogate loss"
+    ],
+    "dataset-splitting": [
+      "train test split",
+      "data leakage",
+      "holdout"
+    ],
+    "gradient-verification": [
+      "gradient",
+      "backpropagation",
+      "autodiff"
+    ],
+    "optimization-dynamics": [
+      "optimizer",
+      "learning rate",
+      "training divergence"
+    ],
+    "regularization": [
+      "overfitting",
+      "regularization",
+      "weight decay"
+    ],
+    "class-imbalance": [
+      "class imbalance",
+      "rare class",
+      "imbalanced classification"
+    ],
+    "calibration": [
+      "calibration",
+      "reliability diagram",
+      "confidence score"
+    ],
+    "time-series-modeling": [
+      "forecast",
+      "seasonality",
+      "time series"
+    ],
+    "representation-learning": [
+      "contrastive learning",
+      "representation learning",
+      "metric learning"
+    ],
+    "reinforcement-learning": [
+      "reward function",
+      "policy gradient",
+      "reinforcement learning"
+    ]
+  },
+  "model-serving": {
+    "inference-batching": [
+      "continuous batching",
+      "inference batch",
+      "serving throughput"
+    ],
+    "kv-cache": [
+      "kv cache",
+      "attention cache",
+      "prefix cache"
+    ],
+    "quantization": [
+      "quantization",
+      "int8",
+      "int4"
+    ],
+    "mixed-precision": [
+      "mixed precision",
+      "bfloat16",
+      "loss scaling"
+    ],
+    "attention-cost": [
+      "attention",
+      "transformer",
+      "sequence length"
+    ],
+    "distributed-training": [
+      "distributed training",
+      "all reduce",
+      "data parallel"
+    ],
+    "model-checkpoints": [
+      "model checkpoint",
+      "training resume",
+      "optimizer state"
+    ],
+    "model-drift": [
+      "model drift",
+      "distribution shift",
+      "feature drift"
+    ],
+    "model-rollout": [
+      "model rollout",
+      "shadow traffic",
+      "model canary"
+    ],
+    "approximate-neighbors": [
+      "hnsw",
+      "approximate nearest neighbor",
+      "ann index"
+    ]
+  },
+  "networking-and-reliability": {
+    "http-semantics": [
+      "http",
+      "etag",
+      "conditional request"
+    ],
+    "protocol-framing": [
+      "protocol framing",
+      "jsonl",
+      "stdio protocol"
+    ],
+    "timeout-budgets": [
+      "deadline",
+      "timeout budget",
+      "request timeout"
+    ],
+    "connection-pooling": [
+      "connection pool",
+      "socket reuse",
+      "keepalive"
+    ],
+    "rate-limiting": [
+      "rate limit",
+      "token bucket",
+      "throttling"
+    ],
+    "authorization": [
+      "authorization",
+      "permission check",
+      "tenant isolation"
+    ],
+    "data-minimization": [
+      "privacy",
+      "telemetry",
+      "log redaction"
+    ],
+    "input-validation": [
+      "input validation",
+      "untrusted input",
+      "schema validation"
+    ],
+    "service-objectives": [
+      "slo",
+      "error budget",
+      "service level"
+    ],
+    "disaster-recovery": [
+      "backup",
+      "restore",
+      "disaster recovery"
+    ]
+  },
+  "systems": {
+    "memory-layout": [
+      "cache line",
+      "locality",
+      "memory layout"
+    ],
+    "resource-ownership": [
+      "file descriptor",
+      "resource leak",
+      "ownership",
+      "handle leak"
+    ],
+    "process-lifecycle": [
+      "subprocess",
+      "child process",
+      "signal",
+      "worker process"
+    ],
+    "stream-backpressure": [
+      "backpressure",
+      "slow consumer",
+      "stream buffer"
+    ],
+    "atomic-files": [
+      "atomic write",
+      "checkpoint",
+      "file persistence"
+    ],
+    "binary-formats": [
+      "endianness",
+      "binary format",
+      "length prefix"
+    ],
+    "virtual-memory": [
+      "paging",
+      "page fault",
+      "mmap"
+    ],
+    "cpu-profiling": [
+      "cpu profile",
+      "hot path",
+      "flame graph"
+    ],
+    "accelerator-kernels": [
+      "gpu kernel",
+      "cuda",
+      "thread block"
+    ],
+    "io-scheduling": [
+      "io scheduler",
+      "batching writes",
+      "async io"
+    ]
+  },
+  "verification": {
+    "property-testing": [
+      "property based",
+      "randomized test",
+      "algebraic law"
+    ],
+    "differential-testing": [
+      "differential test",
+      "reference implementation",
+      "oracle"
+    ],
+    "metamorphic-testing": [
+      "metamorphic",
+      "missing oracle",
+      "invariance"
+    ],
+    "fault-injection": [
+      "fault injection",
+      "partial failure",
+      "crash recovery"
+    ],
+    "contract-testing": [
+      "contract test",
+      "api compatibility",
+      "consumer contract"
+    ],
+    "performance-experiments": [
+      "benchmark",
+      "performance regression",
+      "p95"
+    ],
+    "reproducible-builds": [
+      "reproducible build",
+      "lockfile",
+      "artifact reproducibility"
+    ],
+    "package-delivery": [
+      "npm pack",
+      "npm package",
+      "package exports",
+      "cli install"
+    ],
+    "test-isolation": [
+      "flaky test",
+      "test isolation",
+      "shared fixture"
+    ],
+    "observability": [
+      "tracing",
+      "observability",
+      "structured log"
+    ]
+  }
+}
