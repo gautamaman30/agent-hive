@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -188,6 +188,76 @@ test('resuming a review reruns checks against subsequent workspace edits', async
   assert.equal(result.results[0].code, 1);
   assert.equal(result.review.evidence[0].passed, true);
   assert.equal(result.review.passed, false);
+});
+
+test('resuming a review rediscovers automatic checks and preserves saved check selections', async context => {
+  const { cwd, factoryDirectory, env } = fixture(context);
+  execFileSync('git', ['init', '--quiet'], { cwd });
+  execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgSign=false',
+    '-c', 'core.hooksPath=/dev/null', 'commit', '--quiet', '--allow-empty', '-m', 'Test baseline'], { cwd });
+  const manifest = join(cwd, 'package.json');
+  const diff = ['git', '--no-optional-locks', 'diff', '--check', 'HEAD', '--', '.'];
+  const lint = ['npm', 'run', 'lint'];
+  const cases = [
+    { name: 'automatic checks', expected: [diff, ['npm', 'run', 'test']], exit: 0 },
+    { name: 'explicit checks', checks: [lint], expected: [lint], exit: 1 },
+    { name: 'explicit empty checks', checks: [], expected: [], exit: 0 },
+    { name: 'legacy saved checks', legacy: true, expected: [diff, lint], exit: 1 },
+  ];
+  writeFileSync(join(cwd, 'flag.txt'), 'ready');
+  for (const { name, checks, legacy, expected, exit } of cases) {
+    await context.test(name, async () => {
+      writeFileSync(manifest, JSON.stringify({ scripts: { lint: 'node --version' } }));
+      const run = await createRun({ objective: 'Write a ready flag', cwd, factoryDirectory, checks, maxAttempts: 1 });
+      assert.deepEqual(run.checks, checks ?? [diff, lint]);
+      // Save a review checkpoint with successful results from the previous manifest.
+      run.status = 'interrupted';
+      run.stage = 'review';
+      run.plan = { steps: ['Write the flag'], criteria: ['Flag says ready'] };
+      run.attempts = 1;
+      run.results = run.checks.map(command => ({ command, code: 0, output: '' }));
+      if (legacy) delete run.discoverChecks;
+      writeFileSync(join(factoryDirectory, run.id + '.json'), JSON.stringify(run));
+      writeFileSync(manifest, JSON.stringify({ scripts: { test: 'node --version' } }));
+
+      const processResult = spawnSync(process.execPath, [
+        cli, 'resume', run.id, '--data-dir', factoryDirectory, '--json',
+      ], { env, encoding: 'utf8' });
+      assert.ifError(processResult.error);
+      const result = JSON.parse(processResult.stdout);
+      assert.deepEqual(result.checks, expected);
+      assert.deepEqual(result.results.map(({ command }) => command), expected);
+      assert.equal(processResult.status, exit);
+      assert.equal(result.status, exit === 0 ? 'completed' : 'blocked');
+      assert.equal(result.review.evidence[0].passed, true);
+      if (exit === 1) {
+        assert.equal(result.attempts, result.maxAttempts);
+        assert.match(result.results.at(-1).output, /Missing script: "lint"/);
+        assert.notEqual(result.results.at(-1).code, 0);
+      } else {
+        assert.ok(result.results.every(({ code }) => code === 0));
+      }
+    });
+  }
+});
+
+test('a new implementation attempt rediscovers automatic checks', context => {
+  const { cwd, factoryDirectory, env } = fixture(context);
+  writeFileSync(join(cwd, 'package.json'), JSON.stringify({
+    scripts: { lint: `node -e "require('fs').copyFileSync('package.next.json', 'package.json')"` },
+  }));
+  writeFileSync(join(cwd, 'package.next.json'), JSON.stringify({ scripts: { test: 'node --version' } }));
+
+  const result = JSON.parse(execFileSync(process.execPath, [
+    cli, 'run', 'Write a ready flag', '--cwd', cwd, '--data-dir', factoryDirectory, '--json',
+  ], { env, encoding: 'utf8' }));
+  assert.equal(result.status, 'completed');
+  assert.equal(result.attempts, 2);
+  assert.deepEqual(result.checks, [['npm', 'run', 'test']]);
+  assert.deepEqual(result.history.map(attempt => attempt.results.map(({ command, code }) => ({ command, code }))), [
+    [{ command: ['npm', 'run', 'lint'], code: 0 }],
+    [{ command: ['npm', 'run', 'test'], code: 0 }],
+  ]);
 });
 
 test('bundled skills are individually routable and include verification', async () => {

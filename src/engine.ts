@@ -183,12 +183,7 @@ export async function executeRun(id: string, options: {
             break;
           }
           case 'verify':
-            if (run.discoverChecks) {
-              const known = new Set(run.checks.map(command => JSON.stringify(command)));
-              for (const command of await defaultChecks(run.cwd)) {
-                if (!known.has(JSON.stringify(command))) run.checks.push(command);
-              }
-            }
+            if (run.discoverChecks) run.checks = await defaultChecks(run.cwd);
             for (const command of run.checks.slice(run.results.length)) {
               const label = command.join(' ');
               save(`Running ${label}`);
