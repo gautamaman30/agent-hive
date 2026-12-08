@@ -1,4 +1,4 @@
-name: Publish to npm
+name: Stage npm release
 
 on:
   push:
@@ -33,4 +33,4 @@ jobs:
 
       - run: npm ci
       - run: npm test
-      - run: npm publish --access public
+      - run: npm stage publish --access public

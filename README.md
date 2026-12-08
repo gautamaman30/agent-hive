@@ -90,9 +90,10 @@ console.log(finished.status, getRun(run.id).review);
 
 ## Release
 
-- For the first release, run `npm ci`, `npm test`, and `npm pack --dry-run`, then `npm login` and `npm publish --access public`.
-- For automation, configure `gautamaman30/agent-hive` and `publish.yml` in npm and allow direct publishing. [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/)
-- Commit each version bump and push a matching tag, such as `v0.1.1`, to trigger the workflow.
+- For a manual release, run `npm ci`, `npm test`, and `npm pack --dry-run`, then sign in and run `npm stage publish --access public`.
+- For GitHub Actions, configure `gautamaman30/agent-hive` and `publish.yml` as a trusted publisher with staged publishing permission. [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/)
+- Commit each version bump and push a matching tag, such as `v0.1.1`, to have GitHub Actions stage it.
+- Review and approve the version with 2FA in npm’s Staged Packages page. [npm staged publishing](https://docs.npmjs.com/staged-publishing/)
 
 ## License
 
