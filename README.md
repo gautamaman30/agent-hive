@@ -43,6 +43,7 @@ agent-hive ui
 - 120 skills cover algorithms, systems, application engineering, machine learning, and more. [Browse the skill index](skills/README.md)
 - Each worker gets up to five relevant skills with procedures and verification steps.
 - The dashboard and MCP results show which skills workers received.
+- Each run records every worker session (role, provider, session ID, model, timing, status, and token usage or cost when the CLI reports them). See `sessions` in `agent-hive status`, `get_status`, `get_result`, and the dashboard.
 
 ## Call it from a coding agent
 

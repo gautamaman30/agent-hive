@@ -1,0 +1,14 @@
+/* Empty, error, not-found and loading states. */
+.state { display: grid; justify-items: center; text-align: center; gap: 12px; padding: clamp(36px, 9vh, 88px) 20px; }
+.state h1 { font-size: 1.35rem; }
+.state p { color: var(--muted); max-width: 46ch; }
+.state code { padding: 7px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text); overflow-wrap: anywhere; }
+.state-art { width: 84px; height: 84px; }
+.state-art .logo-hex { fill: none; stroke: var(--honey); stroke-width: 2; }
+.state-art .inner { fill: var(--honey); opacity: .2; }
+.loading { justify-items: stretch; text-align: left; padding: 0; gap: 14px; }
+.skeleton { border-radius: var(--radius-sm); background: var(--raised); animation: shimmer 1.4s ease-in-out infinite; }
+.skeleton-title { height: 30px; width: 60%; }
+.skeleton-line { height: 16px; width: 35%; }
+.skeleton-block { height: 200px; }
+@keyframes shimmer { 50% { opacity: .5; } }

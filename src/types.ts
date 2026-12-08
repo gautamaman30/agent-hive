@@ -18,6 +18,33 @@ export interface CheckResult {
   output: string;
 }
 
+export type SessionRole = 'plan' | 'specialist' | 'implement' | 'review';
+export type SessionStatus = 'running' | 'completed' | 'failed' | 'interrupted';
+
+export interface SessionUsage {
+  inputTokens?: number;
+  outputTokens?: number;
+  cacheReadTokens?: number;
+  cacheCreationTokens?: number;
+  totalTokens?: number;
+}
+
+/** One CLI launch made by a run's worker. */
+export interface WorkerSession {
+  role: SessionRole;
+  assignment?: string;
+  provider: Provider;
+  id?: string;
+  /** Model reported by the CLI, or 'unknown'. */
+  model: string;
+  startedAt: string;
+  endedAt?: string;
+  status: SessionStatus;
+  usage?: SessionUsage;
+  costUsd?: number;
+  error?: string;
+}
+
 export interface Run {
   id: string;
   objective: string;
@@ -28,6 +55,8 @@ export interface Run {
   attempts: number;
   maxAttempts: number;
   session?: string;
+  /** Every CLI session launched for this run, oldest first. Absent on runs saved before 0.1.3. */
+  sessions?: WorkerSession[];
   readOnly?: boolean;
   assignments?: string[];
   skillUsage?: Array<{ role: string; assignment?: string; skills: string[] }>;

@@ -67,9 +67,14 @@ export async function serveMcp(directory?: string, cwd = process.cwd(), provider
           } else if (params?.name === 'get_status' || params?.name === 'get_result') {
             const run = getRun(args.id ?? '', directory);
             const { id, status, stage, explanation, review, results, implementation, events } = run;
+            const sessions = run.sessions ?? [];
             data = params.name === 'get_status'
-              ? { id, status, stage, explanation, events: events.slice(-10) }
-              : { id, status, stage, explanation, review, results, implementation, components: run.components, skills: run.skillUsage };
+              ? {
+                id, status, stage, explanation, events: events.slice(-10),
+                sessions: sessions.map(({ role, assignment, provider, model, status, startedAt, endedAt, usage, costUsd }) =>
+                  ({ role, assignment, provider, model, status, startedAt, endedAt, usage, costUsd })),
+              }
+              : { id, status, stage, explanation, review, results, implementation, components: run.components, skills: run.skillUsage, sessions };
           } else throw new Error('Unknown tool');
           result = { content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data };
         } catch (error) {

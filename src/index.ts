@@ -1,3 +1,6 @@
 export { createRun, executeRun } from './engine.js';
 export { getRun, listRuns } from './store.js';
-export type { Command, Provider, Run, RunOptions } from './types.js';
+export { runTitle } from './title.js';
+export type {
+  Command, Provider, Run, RunOptions, SessionRole, SessionStatus, SessionUsage, WorkerSession,
+} from './types.js';

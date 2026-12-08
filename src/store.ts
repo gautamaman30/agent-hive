@@ -18,6 +18,10 @@ export function getRun(id: string, directory?: string): Run {
   if (run.status === 'running' && run.workerPid && !isAlive(run.workerPid)) {
     run.status = 'interrupted';
     run.explanation = 'The previous worker stopped. Resume to continue from the last checkpoint.';
+    // A dead worker cannot finish its sessions; report them the way the run is reported.
+    for (const session of run.sessions ?? []) {
+      if (session.status === 'running') session.status = 'interrupted';
+    }
   }
   return run;
 }

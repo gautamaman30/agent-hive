@@ -7,9 +7,10 @@ import { chooseSkills, skillDirectory, skillInstructions } from './skills.js';
 import { askAgent } from './agent.js';
 import { runCommand } from './process.js';
 import { getRun, lockProject, saveRun } from './store.js';
-import type { Command, Run, RunOptions, Stage } from './types.js';
+import type { Command, Run, RunOptions, SessionStatus, Stage, WorkerSession } from './types.js';
 
 const git: Command = ['git', '--no-optional-locks'];
+const MAX_SESSIONS = 200;
 const skill = (name: string) => readFileSync(new URL(`../skills/${name}.md`, import.meta.url), 'utf8');
 
 function parseObject(answer: string): Record<string, unknown> {
@@ -132,10 +133,33 @@ export async function executeRun(id: string, options: {
       else usage[index] = entry;
       save();
       const prompt = [`Objective: ${run.objective}`, skill(role), instructions, skillInstructions(skills)].filter(Boolean).join('\n\n');
+      // Keep a reference to this launch's entry: up to four specialists update their own entries concurrently.
+      const record: WorkerSession = {
+        role, ...(assignment === undefined ? {} : { assignment }), provider: run.provider,
+        ...(worker.session ? { id: worker.session } : {}), model: 'unknown', startedAt: new Date().toISOString(), status: 'running',
+      };
+      const sessions = run.sessions ??= [];
+      sessions.push(record);
+      if (sessions.length > MAX_SESSIONS) sessions.splice(0, sessions.length - MAX_SESSIONS);
+      save();
+      const finish = (status: SessionStatus, error?: unknown) => {
+        record.status = status;
+        record.endedAt = new Date().toISOString();
+        if (error !== undefined) record.error = String((error as Error)?.message ?? error).slice(0, 500);
+        save();
+      };
       return askAgent(worker, prompt, {
         session(id) { worker.session = id; if (worker === run) save(); },
         event: save,
-      }, signal);
+        report(update) { Object.assign(record, update); save(); },
+      }, signal).then(answer => {
+        finish('completed');
+        return answer;
+      }, error => {
+        if (signal?.aborted) finish('interrupted');
+        else finish('failed', error);
+        throw error;
+      });
     }
     run.status = 'running';
     run.workerPid = process.pid;

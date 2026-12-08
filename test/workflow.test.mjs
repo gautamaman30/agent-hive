@@ -19,18 +19,35 @@ const resume = args.includes('resume') ? args[args.indexOf('resume') + 3] : args
 const session = resume ?? (provider + '-' + process.pid);
 const input = fs.readFileSync(0, 'utf8');
 const send = event => console.log(JSON.stringify(event));
-const output = answer => {
+const start = () => {
   if (provider === 'codex') {
     send({ type: 'thread.started', thread_id: session });
+    send({ type: 'turn.started' });
+  } else send({ type: 'system', subtype: 'init', session_id: session, model: 'claude-test-model', cwd: process.cwd(), tools: [] });
+};
+const usage = { input_tokens: 100, output_tokens: 40, cache_read_input_tokens: 1000, cache_creation_input_tokens: 10 };
+const output = answer => {
+  start();
+  if (provider === 'codex') {
     send({ type: 'item.completed', item: { type: 'agent_message', text: answer } });
-    send({ type: 'turn.completed' });
+    // Two turns in one session: the recorded usage must be their sum (1200 in, 200 cached, 300 out).
+    send({ type: 'turn.completed', usage: { input_tokens: 1000, cached_input_tokens: 200, output_tokens: 100, reasoning_output_tokens: 20 } });
+    send({ type: 'turn.completed', usage: { input_tokens: 200, cached_input_tokens: 0, output_tokens: 200, reasoning_output_tokens: 30 } });
   } else {
-    send({ type: 'system', subtype: 'init', session_id: session });
-    send({ type: 'result', subtype: 'success', session_id: session, result: answer });
+    send({ type: 'result', subtype: 'success', is_error: false, session_id: session, result: answer, total_cost_usd: 0.0125, usage,
+      modelUsage: { 'claude-test-model': { inputTokens: 100, outputTokens: 40, costUSD: 0.0125 } } });
   }
 };
 fs.appendFileSync('calls.jsonl', JSON.stringify({ provider, session, resume, receivedAtomicProcedure: input.includes('Stage writes in the destination filesystem'), readOnly: args.includes('read-only') || args.includes('plan') }) + '\\n');
-if (input.includes('Decide whether parallel')) {
+if (input.includes('Make the planner fail')) {
+  start();
+  if (provider === 'codex') send({ type: 'turn.failed', error: { message: 'boom' } });
+  else send({ type: 'result', subtype: 'error_during_execution', is_error: true, session_id: session, errors: ['boom'],
+    total_cost_usd: 0.001, usage: { input_tokens: 'x', output_tokens: 5, cache_read_input_tokens: -1, cache_creation_input_tokens: null } });
+} else if (input.includes('Take your time')) {
+  start();
+  setTimeout(() => output('late'), 60_000);
+} else if (input.includes('Decide whether parallel')) {
   output(JSON.stringify({ steps: ['Write the flag'], criteria: ['Flag says ready'], skills: ['atomic-files'], specialistSkills: { Bounds: ['formal-invariants'] }, assignments: ['Bounds', 'Compatibility', 'Ordering', 'Parsing', 'Precision', 'Persistence'] }));
 } else if (input.includes('Investigate one specific part')) {
   output('The output must be ready with no newline.');
@@ -90,6 +107,35 @@ test('adaptive team, independent review, revision in the same Codex session, and
   assert.equal(writes[0].session, writes[1].resume);
   assert.equal(calls.filter(call => call.readOnly).length, 9);
 
+  // One session per CLI launch: 1 plan, 6 specialists, 2 implementation attempts, 2 reviews.
+  const sessions = result.sessions;
+  assert.equal(sessions.length, 11);
+  const roles = sessions.reduce((count, session) => ({ ...count, [session.role]: (count[session.role] ?? 0) + 1 }), {});
+  assert.deepEqual(roles, { plan: 1, specialist: 6, implement: 2, review: 2 });
+  assert.deepEqual(new Set(sessions.filter(s => s.role === 'specialist').map(s => s.assignment)), new Set(result.assignments));
+  assert.ok(sessions.filter(s => s.role !== 'specialist').every(s => s.assignment === undefined));
+  const implement = sessions.filter(session => session.role === 'implement');
+  assert.ok(implement[0].id);
+  assert.equal(implement[0].id, implement[1].id, 'the revision resumes the same session');
+  assert.equal(implement[0].id, result.session);
+  assert.ok(sessions.filter(session => session.role !== 'implement').every(session => session.id && session.id !== result.session),
+    'read-only workers get fresh sessions');
+  for (const session of sessions) {
+    assert.equal(session.status, 'completed');
+    assert.equal(session.provider, result.provider);
+    assert.ok(Date.parse(session.endedAt) >= Date.parse(session.startedAt));
+    assert.equal(session.error, undefined);
+    if (result.provider === 'codex') {
+      assert.equal(session.model, 'unknown');
+      assert.deepEqual(session.usage, { inputTokens: 1200, outputTokens: 300, cacheReadTokens: 200, totalTokens: 1500 });
+      assert.equal(session.costUsd, undefined);
+    } else {
+      assert.equal(session.model, 'claude-test-model');
+      assert.deepEqual(session.usage, { inputTokens: 100, outputTokens: 40, cacheReadTokens: 1000, cacheCreationTokens: 10, totalTokens: 1150 });
+      assert.equal(session.costUsd, 0.0125);
+    }
+  }
+
   const handle = dashboardHandler(() => '127.0.0.1:4321', factoryDirectory);
   function request(url, host = '127.0.0.1:4321') {
     let result;
@@ -103,8 +149,15 @@ test('adaptive team, independent review, revision in the same Codex session, and
     return result;
   }
   assert.match(request('/').body, /Agent Hive/);
-  assert.equal(JSON.parse(request('/api/runs/' + result.id).body).status, 'completed');
-  assert.match(request('/app.js').body, /Changed components/);
+  const detail = JSON.parse(request('/api/runs/' + result.id).body);
+  assert.equal(detail.status, 'completed');
+  assert.equal(detail.sessions.length, 11);
+  const [card] = JSON.parse(request('/api/runs').body);
+  assert.equal(card.sessionCount, 11);
+  assert.equal(card.title, 'Write a ready flag');
+  assert.equal(request('/js/main.js').status, 200);
+  assert.match(request('/js/components/diff.js').body, /Changed components/);
+  assert.equal(request('/app.js').status, 404);
   assert.equal(request('/api/runs', 'example.com').status, 403);
 
   await context.test('loopback HTTP transport', async subtest => {
@@ -150,6 +203,13 @@ test('Claude worker via MCP completes in the background and reports evidence', a
     assert.equal(result.review.passed, true);
     assert.equal(getRun(runId, factoryDirectory).attempts, 2);
     assert.equal(getRun(runId, factoryDirectory).provider, 'claude');
+    assert.equal(result.sessions.length, 11);
+    assert.ok(result.sessions.every(session => session.model === 'claude-test-model' && session.costUsd === 0.0125 &&
+      session.usage.totalTokens === 1150 && session.status === 'completed'));
+    const status = (await rpc('tools/call', { name: 'get_status', arguments: { id: runId } })).structuredContent;
+    assert.equal(status.sessions.length, 11);
+    assert.deepEqual(Object.keys(status.sessions[0]).sort(), ['costUsd', 'model', 'provider', 'role', 'startedAt', 'endedAt', 'status', 'usage'].sort());
+    assert.deepEqual(Object.keys(status).sort(), ['events', 'id', 'sessions', 'stage', 'status'].sort());
   });
   server.stdin.end();
 });
@@ -166,6 +226,106 @@ test('an interrupted run retains its checkpoint and can resume', async context =
   assert.equal(stopped.status, 'interrupted');
   assert.equal(stopped.stage, 'plan');
   assert.equal((await executeRun(queued.id, { factoryDirectory })).status, 'completed');
+});
+
+test('a failed CLI session is recorded as failed with its error and any reported usage', async context => {
+  const { cwd, factoryDirectory, env, checks } = fixture(context);
+  const path = process.env.PATH;
+  process.env.PATH = env.PATH;
+  context.after(() => { process.env.PATH = path; });
+  for (const provider of ['claude', 'codex']) {
+    const queued = await createRun({ objective: 'Make the planner fail', cwd, factoryDirectory, checks, provider });
+    const run = await executeRun(queued.id, { factoryDirectory });
+    assert.equal(run.status, 'blocked');
+    assert.equal(run.sessions.length, 1);
+    const [session] = run.sessions;
+    assert.equal(session.role, 'plan');
+    assert.equal(session.status, 'failed');
+    assert.match(session.error, /boom/);
+    assert.ok(session.endedAt && session.id);
+    if (provider === 'claude') {
+      assert.equal(session.model, 'claude-test-model');
+      assert.equal(session.costUsd, 0.001);
+      // Invalid counts are dropped rather than stored as NaN or 0.
+      assert.deepEqual(session.usage, { outputTokens: 5, totalTokens: 5 });
+    } else {
+      assert.equal(session.model, 'unknown');
+      assert.equal(session.usage, undefined);
+      assert.equal(session.costUsd, undefined);
+    }
+  }
+});
+
+test('aborting a run marks its in-flight session interrupted', async context => {
+  const { cwd, factoryDirectory, env, checks } = fixture(context);
+  const path = process.env.PATH;
+  process.env.PATH = env.PATH;
+  context.after(() => { process.env.PATH = path; });
+  const queued = await createRun({ objective: 'Take your time', cwd, factoryDirectory, checks, provider: 'codex' });
+  const controller = new AbortController();
+  const running = executeRun(queued.id, { factoryDirectory, signal: controller.signal });
+  for (let i = 0; i < 100 && !getRun(queued.id, factoryDirectory).sessions?.[0]?.id; i++) await wait(50);
+  assert.equal(getRun(queued.id, factoryDirectory).sessions[0].status, 'running');
+  controller.abort(new Error('Test interruption'));
+  const run = await running;
+  assert.equal(run.status, 'interrupted');
+  assert.equal(run.sessions.length, 1);
+  assert.equal(run.sessions[0].status, 'interrupted');
+  assert.ok(run.sessions[0].id.startsWith('codex-'));
+  assert.ok(run.sessions[0].endedAt);
+  assert.equal(getRun(queued.id, factoryDirectory).sessions[0].status, 'interrupted');
+});
+
+test('runs saved before sessions existed load through the CLI and MCP', async context => {
+  const { factoryDirectory, env } = fixture(context);
+  mkdirSync(factoryDirectory);
+  const id = '00000000-0000-4000-8000-000000000009';
+  writeFileSync(join(factoryDirectory, id + '.json'), JSON.stringify({
+    id, objective: 'Legacy run', cwd: '/tmp/legacy', provider: 'codex', status: 'completed', stage: 'review', session: 'thread-1',
+    attempts: 1, maxAttempts: 3, checks: [], results: [], baseline: '', updatedAt: '2026-01-01T00:00:00.000Z', events: [],
+  }));
+  const status = JSON.parse(execFileSync(process.execPath, [cli, 'status', id, '--data-dir', factoryDirectory], { env, encoding: 'utf8' }));
+  assert.equal(status.sessions, undefined);
+  assert.equal(status.session, 'thread-1');
+  assert.deepEqual(JSON.parse(execFileSync(process.execPath, [cli, 'list', '--data-dir', factoryDirectory], { env, encoding: 'utf8' })),
+    [{ id, objective: 'Legacy run', status: 'completed', stage: 'review' }]);
+
+  const server = spawn(process.execPath, [cli, 'mcp', '--data-dir', factoryDirectory], { env });
+  context.after(() => server.kill());
+  const { createInterface } = await import('node:readline');
+  const replies = createInterface({ input: server.stdout })[Symbol.asyncIterator]();
+  const call = async (name, index) => {
+    server.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: index, method: 'tools/call', params: { name, arguments: { id } } }) + '\n');
+    return JSON.parse((await replies.next()).value).result.structuredContent;
+  };
+  assert.deepEqual((await call('get_status', 1)).sessions, []);
+  const result = await call('get_result', 2);
+  assert.deepEqual(result.sessions, []);
+  assert.equal(result.status, 'completed');
+  server.stdin.end();
+});
+
+test('session telemetry parsers keep only valid values', async () => {
+  const { addCodexUsage, claudeUsage, codexUsage, validCost, validModel } = await import('../dist/agent.js');
+  const total = {};
+  addCodexUsage(total, { input_tokens: 10, cached_input_tokens: 2, output_tokens: 5 });
+  addCodexUsage(total, { input_tokens: 7, output_tokens: 'x', cache_write_input_tokens: 3 });
+  addCodexUsage(total, null);
+  assert.deepEqual(codexUsage(total), { inputTokens: 17, outputTokens: 5, cacheReadTokens: 2, cacheCreationTokens: 3, totalTokens: 22 });
+  assert.deepEqual(claudeUsage({ input_tokens: 1, output_tokens: 2, cache_read_input_tokens: 3, cache_creation_input_tokens: 4 }),
+    { inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheCreationTokens: 4, totalTokens: 10 });
+  assert.deepEqual(claudeUsage({ input_tokens: 0, output_tokens: 0 }), { inputTokens: 0, outputTokens: 0, totalTokens: 0 });
+  assert.equal(claudeUsage({ input_tokens: 'x', output_tokens: -1, cache_read_input_tokens: 5 }), undefined);
+  assert.equal(claudeUsage(null), undefined);
+  assert.deepEqual(codexUsage({ input_tokens: 10, cached_input_tokens: 4, output_tokens: Infinity }),
+    { inputTokens: 10, cacheReadTokens: 4, totalTokens: 10 });
+  assert.deepEqual(codexUsage({ input_tokens: 1.5, output_tokens: 3 }), { outputTokens: 3, totalTokens: 3 });
+  assert.equal(validCost(0.5), 0.5);
+  assert.equal(validCost(0), 0);
+  for (const bad of [-1, NaN, Infinity, '1', null]) assert.equal(validCost(bad), undefined);
+  assert.equal(validModel(' claude-opus-4-1[1m] '), 'claude-opus-4-1[1m]');
+  assert.equal(validModel('gpt-5.1-codex'), 'gpt-5.1-codex');
+  for (const bad of ['', 'has space', '<script>', 'x'.repeat(101), 42]) assert.equal(validModel(bad), undefined);
 });
 
 test('resuming a review reruns checks against subsequent workspace edits', async context => {
