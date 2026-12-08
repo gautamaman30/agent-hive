@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { basename } from 'node:path';
 import { getRun, listRuns } from './store.js';
 
 export function dashboardHandler(expectedHost: () => string, directory?: string) {
@@ -29,7 +30,10 @@ export function dashboardHandler(expectedHost: () => string, directory?: string)
       }
       if (path === '/api/runs' || path.startsWith('/api/runs/')) {
         const data = path === '/api/runs'
-          ? listRuns(directory).map(({ id, objective, status, stage, provider, updatedAt }) => ({ id, objective, status, stage, provider, updatedAt }))
+          ? listRuns(directory).map(({ id, objective, status, stage, provider, updatedAt, cwd, attempts, events }) => ({
+            id, objective, status, stage, provider, updatedAt,
+            cwdName: basename(cwd ?? ''), startedAt: events?.[0]?.at ?? updatedAt, attempts: attempts ?? 0,
+          }))
           : getRun(path.slice('/api/runs/'.length), directory);
         response.setHeader('Content-Type', 'application/json; charset=utf-8');
         response.end(JSON.stringify(data));
