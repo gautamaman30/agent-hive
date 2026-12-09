@@ -23,8 +23,7 @@ npm install -g @aman.gautam55/agent-hive
 
 Restart your session so the new tools load.
 
-<details>
-<summary>Configure Codex with TOML</summary>
+Configure Codex with TOML
 
 Add this to `~/.codex/config.toml`.
 
@@ -34,21 +33,19 @@ command = "agent-hive"
 args = ["mcp"]
 ```
 
-</details>
+
 
 ### 3. Open a session and ask
 
 Open `codex` or `claude` in your project and describe the feature. Mention Agent Hive and leave the rest to the hive.
 
 ```text
-Use agent-hive to build a REST API for team invoices: create, list with
-filters and pagination, mark as paid, and export to PDF.
+Use agent-hive to add a dynamic integration layer for connectors, should be versioned, sandboxed
 ```
 
 The hive plans the work, splits it across engineers, writes and runs the tests, and reviews the result. Your agent gets a run ID right away and reports back when the run finishes. Run `agent-hive ui` to watch it live.
 
-<details>
-<summary>MCP tools and client options</summary>
+MCP tools and client options
 
 | Tool | Purpose |
 | --- | --- |
@@ -61,7 +58,7 @@ The hive plans the work, splits it across engineers, writes and runs the tests, 
 - Agent Hive detects Codex and Claude Code and uses the matching workers. For other MCP clients, launch with `agent-hive mcp --agent codex` or `--agent claude`.
 - If your client starts outside your shell or project, use the full path to `agent-hive` or pass `--cwd`.
 
-</details>
+
 
 ## Run a task from the terminal
 
