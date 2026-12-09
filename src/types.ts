@@ -62,6 +62,7 @@ export interface Run {
   skillUsage?: Array<{ role: string; assignment?: string; skills: string[] }>;
   specialistFindings?: Array<{ assignment: string; findings: string }>;
   workerPid?: number;
+  executionId?: string;
   explanation?: string;
   plan?: { steps: string[]; criteria: string[]; skills?: string[]; specialistSkills?: Record<string, string[]> };
   review?: { passed: boolean; summary: string; evidence: Array<{ criterion: string; passed: boolean; evidence: string }> };

@@ -1,12 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { availableParallelism, tmpdir } from 'node:os';
 import { callerProvider } from './provider.js';
 import { chooseSkills, skillDirectory, skillInstructions } from './skills.js';
 import { askAgent } from './agent.js';
 import { runCommand } from './process.js';
-import { getRun, lockProject, saveRun } from './store.js';
+import { getRun, lockProject, saveRun, stopRequestPath } from './store.js';
 import type { Command, Run, RunOptions, SessionStatus, Stage, WorkerSession } from './types.js';
 
 const git: Command = ['git', '--no-optional-locks'];
@@ -88,7 +88,7 @@ export async function executeRun(id: string, options: {
   signal?: AbortSignal;
 } = {}): Promise<Run> {
   if (process.env.AGENT_HIVE_WORKER === '1') throw new Error('A factory worker cannot launch another factory worker');
-  const { factoryDirectory, signal } = options;
+  const { factoryDirectory } = options;
   const initial = getRun(id, factoryDirectory);
   if (initial.status === 'completed') return initial;
   const lockDirectory = join(tmpdir(), `agent-hive-locks-${process.getuid?.() ?? process.env.USERNAME ?? 'local'}`);
@@ -108,9 +108,20 @@ export async function executeRun(id: string, options: {
     }
     throw error;
   }
+  let stopTimer: NodeJS.Timeout | undefined;
+  let stopPath: string | undefined;
   try {
     const run = getRun(id, factoryDirectory);
     if (run.status === 'completed') return run;
+    const stop = new AbortController();
+    const signal = options.signal ? AbortSignal.any([options.signal, stop.signal]) : stop.signal;
+    // A queued request targets the first execution. A resume gets a fresh ID.
+    run.executionId = run.status === 'queued' ? id : randomUUID();
+    const requestPath = stopRequestPath(id, run.executionId, factoryDirectory);
+    stopPath = requestPath;
+    const checkStop = () => {
+      if (existsSync(requestPath)) stop.abort(new Error('Run interrupted. Resume to continue.'));
+    };
     if (run.status === 'blocked' && run.attempts >= run.maxAttempts && run.stage === 'review' && run.review) {
       run.maxAttempts = run.attempts + 3;
       run.stage = 'implement';
@@ -165,9 +176,12 @@ export async function executeRun(id: string, options: {
     run.workerPid = process.pid;
     delete run.explanation;
     save('Worker started');
+    stopTimer = setInterval(checkStop, 100);
+    stopTimer.unref();
 
     try {
       while (run.status === 'running') {
+        checkStop();
         signal?.throwIfAborted();
         switch (run.stage) {
           case 'plan': {
@@ -259,6 +273,8 @@ export async function executeRun(id: string, options: {
     }
     return run;
   } finally {
+    clearInterval(stopTimer);
     release();
+    if (stopPath) rmSync(stopPath, { force: true });
   }
 }

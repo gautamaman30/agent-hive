@@ -52,6 +52,24 @@ export function saveRun(run: Run, directory?: string, event?: string): void {
   }
 }
 
+export function stopRequestPath(id: string, executionId: string, directory?: string): string {
+  return join(runDirectory(directory), `.${id}.${executionId}.stop`);
+}
+
+export function stopRun(id: string, directory?: string): { id: string; status: Run['status']; stopRequested: boolean } {
+  const { status, executionId } = getRun(id, directory);
+  if (status !== 'queued' && status !== 'running') return { id, status, stopRequested: false };
+  const target = status === 'queued' ? id : executionId;
+  if (!target) throw new Error('This worker was started by an older Agent Hive version and does not support stop.');
+  if (!/^[0-9a-f-]{36}$/.test(target)) throw new Error('Invalid execution ID');
+  try {
+    writeFileSync(stopRequestPath(id, target, directory), '', { mode: 0o600, flag: 'wx' });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+  }
+  return { id, status, stopRequested: true };
+}
+
 function isAlive(pid: number): boolean {
   try { process.kill(pid, 0); return true; }
   catch (error) { return (error as NodeJS.ErrnoException).code !== 'ESRCH'; }

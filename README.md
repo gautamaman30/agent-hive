@@ -14,6 +14,7 @@ A local software factory for Codex and Claude Code.
 ```sh
 npm install -g @aman.gautam55/agent-hive
 agent-hive --help
+agent-hive --version
 ```
 
 - Install in a project with `npm install @aman.gautam55/agent-hive` and run `npx agent-hive`.
@@ -29,6 +30,7 @@ agent-hive ui
 - Run from the working tree you want Agent Hive to edit.
 - Open the address printed by `agent-hive ui` to see progress and verification results.
 - Use `--background` to get a run ID. Inspect it with `agent-hive status <id>` or continue with `agent-hive resume <id>`.
+- Use `agent-hive stop <id>` to request interruption. Check `agent-hive status <id>` for `interrupted` before resuming.
 - Repeat `--check` to supply multiple commands. Defaults include available npm checks and a diff check in Git repositories with commits.
 
 ## Worker selection
@@ -61,7 +63,7 @@ args = ["mcp"]
 claude mcp add agent-hive -- agent-hive mcp
 ```
 
-- Ask your agent to start a run and return its ID. The MCP tools are `start_run`, `get_status`, and `get_result`.
+- Ask your agent to start a run and return its ID. Use `start_run`, `get_status`, and `get_result` to run and inspect work, `stop_run` to request interruption by run ID, and `get_version` to check the server version.
 - Workers use the recognized calling provider. For clients with a generic name, set `--agent claude` or `--agent codex`.
 - Use absolute paths for the executable or `cwd` when your client starts outside your shell environment or project.
 

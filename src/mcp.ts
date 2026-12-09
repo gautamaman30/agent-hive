@@ -3,7 +3,10 @@ import { startBackground } from './background.js';
 import { createRun } from './engine.js';
 import { clientProvider } from './provider.js';
 import type { Provider } from './types.js';
-import { getRun } from './store.js';
+import { getRun, stopRun } from './store.js';
+import { serverInfo } from './version.js';
+
+const runIdSchema = { type: 'object', required: ['id'], properties: { id: { type: 'string' } }, additionalProperties: false };
 
 const tools = [
   {
@@ -21,8 +24,18 @@ const tools = [
   ...['get_status', 'get_result'].map(name => ({
     name,
     description: name === 'get_status' ? 'Read the current stage and latest events.' : 'Read the outcome, checks, and acceptance evidence.',
-    inputSchema: { type: 'object', required: ['id'], properties: { id: { type: 'string' } }, additionalProperties: false },
+    inputSchema: runIdSchema,
   })),
+  {
+    name: 'stop_run',
+    description: 'Request interruption of a local run by ID and keep its checkpoint for resume. Check get_status to confirm it stopped.',
+    inputSchema: runIdSchema,
+  },
+  {
+    name: 'get_version',
+    description: 'Read the running Agent Hive server version.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
 ];
 
 export async function serveMcp(directory?: string, cwd = process.cwd(), provider?: Provider): Promise<void> {
@@ -46,7 +59,7 @@ export async function serveMcp(directory?: string, cwd = process.cwd(), provider
         result = {
           protocolVersion: ['2025-03-26', '2025-06-18', '2025-11-25'].includes(params?.protocolVersion)
             ? params.protocolVersion : '2025-11-25',
-          serverInfo: { name: 'agent-hive', version: '0.1.0' },
+          serverInfo,
           capabilities: { tools: {} },
         };
         break;
@@ -64,6 +77,10 @@ export async function serveMcp(directory?: string, cwd = process.cwd(), provider
             });
             await startBackground(run.id, directory);
             data = { id: run.id, status: run.status };
+          } else if (params?.name === 'get_version') {
+            data = serverInfo;
+          } else if (params?.name === 'stop_run') {
+            data = stopRun(args.id ?? '', directory);
           } else if (params?.name === 'get_status' || params?.name === 'get_result') {
             const run = getRun(args.id ?? '', directory);
             const { id, status, stage, explanation, review, results, implementation, events } = run;

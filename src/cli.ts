@@ -4,13 +4,16 @@ import { startBackground } from './background.js';
 import { serveDashboard } from './dashboard.js';
 import { createRun, executeRun } from './engine.js';
 import { serveMcp } from './mcp.js';
-import { getRun, listRuns } from './store.js';
+import { getRun, listRuns, stopRun } from './store.js';
 import type { Command, Provider } from './types.js';
+import { serverInfo } from './version.js';
 
 const help = `agent-hive run "objective" [--agent codex|claude] [--cwd path] [--background]
 agent-hive resume <id> [--background]
+agent-hive stop <id>
 agent-hive status <id>
 agent-hive list
+agent-hive --version | -v
 agent-hive ui [--port 4321]
 agent-hive mcp [--cwd path] [--agent codex|claude]
 
@@ -25,10 +28,12 @@ async function main() {
       check: { type: 'string', multiple: true }, attempts: { type: 'string' },
       background: { type: 'boolean' }, json: { type: 'boolean' },
       port: { type: 'string' }, help: { type: 'boolean', short: 'h' },
+      version: { type: 'boolean', short: 'v' },
     },
   });
   const [command, ...args] = positionals;
   const directory = values['data-dir'];
+  if (values.version || command === 'version') { console.log(serverInfo.version); return; }
   if (values.help || !command) { console.log(help); return; }
   if (command === 'mcp') return serveMcp(directory, values.cwd, values.agent as Provider | undefined);
   if (command === 'ui') {
@@ -43,6 +48,7 @@ async function main() {
     return;
   }
   if (command === 'status') { console.log(JSON.stringify(getRun(args[0] ?? '', directory), null, 2)); return; }
+  if (command === 'stop') { console.log(JSON.stringify(stopRun(args[0] ?? '', directory), null, 2)); return; }
   if (command !== 'run' && command !== 'resume') throw new Error(`Unknown command ${command}\n${help}`);
   const run = command === 'run' ? await createRun({
     objective: args.join(' '), cwd: values.cwd, provider: values.agent as Provider | undefined,

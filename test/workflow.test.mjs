@@ -10,6 +10,7 @@ import { dashboardHandler, serveDashboard } from '../dist/dashboard.js';
 import { createRun, executeRun, getRun } from '../dist/index.js';
 
 const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
+const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const fake = `#!/usr/bin/env node
 const fs = require('node:fs');
 const path = require('node:path');
@@ -185,7 +186,7 @@ test('adaptive team, independent review, revision in the same Codex session, and
   });
 });
 
-test('Claude worker via MCP completes in the background and reports evidence', async context => {
+test('Claude workers via MCP report evidence and can be stopped', async context => {
   const { cwd, factoryDirectory, env, checks } = fixture(context);
   const server = spawn(process.execPath, [cli, 'mcp', '--data-dir', factoryDirectory], { env });
   context.after(() => server.kill());
@@ -198,8 +199,12 @@ test('Claude worker via MCP completes in the background and reports evidence', a
     assert.equal(reply.id, id);
     return reply.result;
   };
-  assert.equal((await rpc('initialize', { protocolVersion: '2025-11-25', clientInfo: { name: 'claude-code' } })).protocolVersion, '2025-11-25');
-  assert.equal((await rpc('tools/list')).tools.length, 3);
+  const initialized = await rpc('initialize', { protocolVersion: '2025-11-25', clientInfo: { name: 'claude-code' } });
+  assert.equal(initialized.protocolVersion, '2025-11-25');
+  assert.deepEqual(initialized.serverInfo, { name: 'agent-hive', version });
+  assert.deepEqual((await rpc('tools/list')).tools.map(tool => tool.name).sort(),
+    ['get_result', 'get_status', 'get_version', 'start_run', 'stop_run']);
+  assert.deepEqual((await rpc('tools/call', { name: 'get_version' })).structuredContent, initialized.serverInfo);
   const start = await rpc('tools/call', { name: 'start_run', arguments: { objective: 'Set ready flag', cwd, checks } });
   assert.equal(start.isError, undefined, JSON.stringify(start));
   const runId = start.structuredContent.id;
@@ -223,7 +228,58 @@ test('Claude worker via MCP completes in the background and reports evidence', a
     assert.deepEqual(Object.keys(status.sessions[0]).sort(), ['costUsd', 'model', 'provider', 'role', 'startedAt', 'endedAt', 'status', 'usage'].sort());
     assert.deepEqual(Object.keys(status).sort(), ['events', 'id', 'sessions', 'stage', 'status'].sort());
   });
+  assert.deepEqual((await rpc('tools/call', { name: 'stop_run', arguments: { id: runId } })).structuredContent,
+    { id: runId, status: 'completed', stopRequested: false });
+
+  await context.test('stop a live worker and keep its checkpoint', { timeout: 10_000 }, async () => {
+    const started = await rpc('tools/call', { name: 'start_run', arguments: { objective: 'Take your time', cwd, checks } });
+    assert.equal(started.isError, undefined, JSON.stringify(started));
+    const id = started.structuredContent.id;
+    const args = { arguments: { id } };
+    const getStatus = async () => (await rpc('tools/call', { name: 'get_status', ...args })).structuredContent;
+    let status = await getStatus();
+    for (let i = 0; i < 80 && status.sessions[0]?.status !== 'running'; i++) {
+      await wait(50);
+      status = await getStatus();
+    }
+    assert.equal(status.sessions[0]?.status, 'running');
+    assert.deepEqual((await rpc('tools/call', { name: 'stop_run', ...args })).structuredContent,
+      { id, status: 'running', stopRequested: true });
+    for (let i = 0; i < 80 && status.status !== 'interrupted'; i++) {
+      await wait(50);
+      status = await getStatus();
+    }
+    assert.equal(status.status, 'interrupted');
+    assert.equal(status.stage, 'plan');
+    assert.equal(status.sessions[0].status, 'interrupted');
+    assert.deepEqual((await rpc('tools/call', { name: 'stop_run', ...args })).structuredContent,
+      { id, status: 'interrupted', stopRequested: false });
+  });
   server.stdin.end();
+});
+
+test('CLI reports the package version and can stop a queued run before it starts', async context => {
+  const { cwd, factoryDirectory, env, checks } = fixture(context);
+  for (const flag of ['--version', '-v', 'version']) {
+    assert.equal(execFileSync(process.execPath, [cli, flag], { env, encoding: 'utf8' }).trim(), version);
+  }
+  const { id } = await createRun({ objective: 'Set ready flag', cwd, factoryDirectory, checks, provider: 'codex' });
+  const metadata = ['--data-dir', factoryDirectory, '--json'];
+  const invoke = command => spawnSync(process.execPath, [cli, command, id, ...metadata], { env, encoding: 'utf8' });
+  for (let i = 0; i < 2; i++) {
+    const stop = invoke('stop');
+    assert.equal(stop.status, 0, stop.stderr);
+    assert.deepEqual(JSON.parse(stop.stdout), { id, status: 'queued', stopRequested: true });
+  }
+  const stopped = invoke('resume');
+  assert.equal(stopped.status, 130, stopped.stderr);
+  const interrupted = JSON.parse(stopped.stdout);
+  assert.equal(interrupted.status, 'interrupted');
+  assert.equal(interrupted.stage, 'plan');
+  assert.equal(interrupted.sessions, undefined);
+  const resumed = invoke('resume');
+  assert.equal(resumed.status, 0, resumed.stderr);
+  assert.equal(JSON.parse(resumed.stdout).status, 'completed');
 });
 
 test('an interrupted run retains its checkpoint and can resume', async context => {
