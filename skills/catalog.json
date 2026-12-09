@@ -122,6 +122,18 @@
       "responsive visual hierarchy",
       "layout overflows on phones",
       "content driven breakpoints"
+    ],
+    "user-research-interviews": [
+      "discovery interview",
+      "research discussion guide"
+    ],
+    "moderated-usability-testing": [
+      "moderated usability session",
+      "observe task completion"
+    ],
+    "interaction-states": [
+      "component state matrix",
+      "hover focus pressed"
     ]
   },
   "concurrency": {
@@ -251,6 +263,10 @@
       "database pool sizing",
       "connection exhaustion across replicas",
       "bound database concurrency per replica"
+    ],
+    "database-lock-diagnosis": [
+      "postgres lock wait",
+      "blocking transaction"
     ]
   },
   "distributed-systems": {
@@ -451,6 +467,14 @@
       "gemini api version",
       "provider release notes",
       "model capability changed"
+    ],
+    "agent-delegation-handoffs": [
+      "agent handoff contract",
+      "specialist handoff evidence"
+    ],
+    "agent-harness-replay": [
+      "replay agent tool traces",
+      "agent replay fixture"
     ]
   },
   "machine-learning": {
@@ -523,6 +547,14 @@
       "choose a classification threshold",
       "precision recall operating point",
       "threshold with review capacity"
+    ],
+    "paired-model-evaluation": [
+      "paired bootstrap",
+      "compare models on the same examples"
+    ],
+    "online-ab-experiments": [
+      "sample ratio mismatch",
+      "online a b test"
     ]
   },
   "model-serving": {
@@ -575,6 +607,10 @@
       "hnsw",
       "approximate nearest neighbor",
       "ann index"
+    ],
+    "inference-streaming-latency": [
+      "time to first token",
+      "inter token latency"
     ]
   },
   "networking-and-reliability": {
@@ -1015,6 +1051,18 @@
       "dialog focus restoration",
       "keyboard modal interaction",
       "focus trap dialog"
+    ],
+    "indexeddb-migrations": [
+      "indexeddb version upgrade",
+      "blocked indexeddb upgrade"
+    ],
+    "browser-storage-eviction": [
+      "browser storage quota",
+      "origin storage eviction"
+    ],
+    "native-deep-linking": [
+      "ios universal links",
+      "android app links"
     ]
   },
   "devops": {
@@ -1047,6 +1095,10 @@
       "readiness versus liveness",
       "drain connections on shutdown",
       "startup readiness probe"
+    ],
+    "gitops-sync-order": [
+      "argo cd sync waves",
+      "gitops dependency health"
     ]
   },
   "language-idioms": {

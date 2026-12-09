@@ -159,3 +159,33 @@ test('realistic prompts route to the intended skills without explicit selection'
     assert.ok(chosen.includes(id), `${id} missing from [${chosen.join(', ')}] for ${prompt}`);
   }
 });
+
+const expansionPrompts = [
+  ['user-research-interviews', 'Write a research discussion guide for a discovery interview with finance staff about their last refund.'],
+  ['moderated-usability-testing', 'Run a moderated usability session on the returns prototype and observe task completion after a seeded shipping error.'],
+  ['interaction-states', 'Build a component state matrix for the confirm button, including hover, focus, pressed, and pending states. Check keyboard modal interaction too.', 'accessible-dialogs'],
+  ['indexeddb-migrations', 'Handle a blocked IndexedDB upgrade when an older tab stays open during an IndexedDB version upgrade that adds a notes index.'],
+  ['browser-storage-eviction', 'The browser storage quota is exhausted after downloading attachments. Check how drafts recover after origin storage eviction.'],
+  ['native-deep-linking', 'Open receipts from iOS Universal Links and Android App Links. Check links after restoring the app and after sign-in.'],
+  ['gitops-sync-order', 'Use Argo CD sync waves to keep checkout on the previous revision when GitOps dependency health checks report a failed migration job.'],
+  ['database-lock-diagnosis', 'Trace a Postgres lock wait to the blocking transaction. Queries now queue during a migration even though database pool sizing stayed the same.', 'database-connection-limits'],
+  ['agent-delegation-handoffs', 'Define an agent handoff contract for delegated invoice audits and require specialist handoff evidence when a worker returns partial results.'],
+  ['agent-harness-replay', 'Replay agent tool traces for a failed receipt lookup. Use an agent replay fixture to test bounded retries while keeping tools offline.', 'bounded-retries'],
+  ['paired-model-evaluation', 'Compare models on the same examples using a paired bootstrap. Does the candidate improve receipt extraction enough to ship?'],
+  ['online-ab-experiments', 'For an online A/B test of a checkout change, investigate a sample ratio mismatch before interpreting the conversion lift.'],
+  ['inference-streaming-latency', 'Time to first token spiked behind a proxy and inter-token latency rose for long requests. Profile continuous batching alongside client disconnects.', 'inference-batching'],
+];
+
+test('new guides rank first for their tasks and supply procedure and verification', () => {
+  for (const [id, prompt, related] of expansionPrompts) {
+    const selected = chooseSkills(prompt);
+    const [first] = selected;
+    assert.equal(first?.id, id, prompt);
+    assert.equal(skillInstructions([first]), `[${id}] ${first.procedure}\nVerification: ${first.verify}`, id);
+    if (related) {
+      assert.ok(selected.some(skill => skill.id === related), `${related} should also match ${prompt}`);
+      assert.deepEqual(chooseSkills(prompt, [], 1).map(skill => skill.id), [id], prompt);
+      assert.deepEqual(chooseSkills(prompt, [related], 1).map(skill => skill.id), [related], prompt);
+    }
+  }
+});

@@ -42,6 +42,9 @@ fs.appendFileSync('calls.jsonl', JSON.stringify({
   provider, session, resume,
   receivedAtomicProcedure: input.includes('Stage writes in the destination filesystem'),
   receivedAtomicVerification: input.includes('Interrupt before and after replacement and verify readers see a complete record'),
+  listedIndexedDB: /^frontend-and-mobile: .*\\bindexeddb-migrations\\b/m.test(input),
+  receivedIndexedDBProcedure: input.includes('Close old connections on'),
+  receivedIndexedDBVerification: input.includes("Hold an old tab's connection open"),
   readOnly: args.includes('read-only') || args.includes('plan'),
 }) + '\\n');
 if (input.includes('Make the planner fail')) {
@@ -90,8 +93,9 @@ function fixture(context) {
 
 test('adaptive team, independent review, revision in the same Codex session, and dashboard', async context => {
   const { cwd, factoryDirectory, env, checks } = fixture(context);
+  const objective = 'Write a ready flag for an IndexedDB version upgrade';
   const result = JSON.parse(execFileSync(process.execPath, [
-    cli, 'run', 'Write a ready flag', '--cwd', cwd, '--data-dir', factoryDirectory,
+    cli, 'run', objective, '--cwd', cwd, '--data-dir', factoryDirectory,
     '--check', JSON.stringify(checks[0]), '--json',
   ], { env, encoding: 'utf8' }));
   assert.equal(result.status, 'completed');
@@ -100,15 +104,18 @@ test('adaptive team, independent review, revision in the same Codex session, and
   assert.equal(result.specialistFindings.length, 6);
   assert.equal(result.review.evidence[0].passed, true);
   assert.ok(result.skillUsage.find(item => item.role === 'implement').skills.includes('atomic-files'));
+  assert.ok(result.skillUsage.find(item => item.role === 'implement').skills.includes('indexeddb-migrations'));
   assert.ok(result.skillUsage.find(item => item.assignment === 'Bounds').skills.includes('formal-invariants'));
   assert.equal(result.results[0].code, 0);
   assert.deepEqual(result.history.map(attempt => attempt.results[0].code), [1, 0]);
   assert.equal(result.components[0].files[0], 'flag.txt');
   assert.ok(result.events.some(event => event.message.startsWith('Failed')));
   const calls = readFileSync(join(cwd, 'calls.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+  assert.ok(calls[0].listedIndexedDB);
   const writes = calls.filter(call => !call.readOnly);
   assert.equal(writes.length, 2);
   assert.ok(writes.every(call => call.receivedAtomicProcedure && call.receivedAtomicVerification));
+  assert.ok(writes.every(call => call.receivedIndexedDBProcedure && call.receivedIndexedDBVerification));
   assert.equal(writes[0].session, writes[1].resume);
   assert.equal(calls.filter(call => call.readOnly).length, 9);
 
@@ -159,7 +166,7 @@ test('adaptive team, independent review, revision in the same Codex session, and
   assert.equal(detail.sessions.length, 11);
   const [card] = JSON.parse(request('/api/runs').body);
   assert.equal(card.sessionCount, 11);
-  assert.equal(card.title, 'Write a ready flag');
+  assert.equal(card.title, objective);
   assert.equal(request('/js/main.js').status, 200);
   assert.match(request('/js/components/diff.js').body, /Changed components/);
   assert.equal(request('/app.js').status, 404);

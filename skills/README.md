@@ -30,6 +30,9 @@ Each skill has a procedure and verification guidance. Agent Hive loads the selec
 - [localization](application-engineering/localization/SKILL.md)
 - [ux task flows](application-engineering/ux-task-flows/SKILL.md)
 - [responsive visual design](application-engineering/responsive-visual-design/SKILL.md)
+- [user research interviews](application-engineering/user-research-interviews/SKILL.md)
+- [moderated usability testing](application-engineering/moderated-usability-testing/SKILL.md)
+- [interaction states](application-engineering/interaction-states/SKILL.md)
 
 ## Concurrency
 
@@ -61,6 +64,7 @@ Each skill has a procedure and verification guidance. Agent Hive loads the selec
 - [outbox relay](data-engineering/outbox-relay/SKILL.md)
 - [schema backfills](data-engineering/schema-backfills/SKILL.md)
 - [database connection limits](data-engineering/database-connection-limits/SKILL.md)
+- [database lock diagnosis](data-engineering/database-lock-diagnosis/SKILL.md)
 
 ## Distributed systems
 
@@ -107,6 +111,8 @@ Each skill has a procedure and verification guidance. Agent Hive loads the selec
 - [always on agent controls](llm-systems/always-on-agent-controls/SKILL.md)
 - [agent harness antipatterns](llm-systems/agent-harness-antipatterns/SKILL.md)
 - [provider documentation lookup](llm-systems/provider-documentation-lookup/SKILL.md)
+- [agent delegation handoffs](llm-systems/agent-delegation-handoffs/SKILL.md)
+- [agent harness replay](llm-systems/agent-harness-replay/SKILL.md)
 
 ## Machine learning
 
@@ -124,6 +130,8 @@ Each skill has a procedure and verification guidance. Agent Hive loads the selec
 - [model error slicing](machine-learning/model-error-slicing/SKILL.md)
 - [training serving parity](machine-learning/training-serving-parity/SKILL.md)
 - [decision threshold selection](machine-learning/decision-threshold-selection/SKILL.md)
+- [paired model evaluation](machine-learning/paired-model-evaluation/SKILL.md)
+- [online A/B experiments](machine-learning/online-ab-experiments/SKILL.md)
 
 ## Model serving
 
@@ -137,6 +145,7 @@ Each skill has a procedure and verification guidance. Agent Hive loads the selec
 - [model drift](model-serving/model-drift/SKILL.md)
 - [model rollout](model-serving/model-rollout/SKILL.md)
 - [approximate neighbors](model-serving/approximate-neighbors/SKILL.md)
+- [inference streaming latency](model-serving/inference-streaming-latency/SKILL.md)
 
 ## Networking and reliability
 
@@ -242,6 +251,9 @@ Each skill has a procedure and verification guidance. Agent Hive loads the selec
 - [web rendering performance](frontend-and-mobile/web-rendering-performance/SKILL.md)
 - [optimistic ui updates](frontend-and-mobile/optimistic-ui-updates/SKILL.md)
 - [accessible dialogs](frontend-and-mobile/accessible-dialogs/SKILL.md)
+- [IndexedDB migrations](frontend-and-mobile/indexeddb-migrations/SKILL.md)
+- [browser storage eviction](frontend-and-mobile/browser-storage-eviction/SKILL.md)
+- [native deep linking](frontend-and-mobile/native-deep-linking/SKILL.md)
 
 ## DevOps
 
@@ -251,6 +263,7 @@ Each skill has a procedure and verification guidance. Agent Hive loads the selec
 - [restore drills](devops/restore-drills/SKILL.md)
 - [infrastructure drift](devops/infrastructure-drift/SKILL.md)
 - [readiness and shutdown](devops/readiness-and-shutdown/SKILL.md)
+- [GitOps sync order](devops/gitops-sync-order/SKILL.md)
 
 ## Language idioms
 
