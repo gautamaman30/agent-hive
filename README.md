@@ -3,7 +3,7 @@
 A local software factory for Codex and Claude Code.
 
 - Turn a coding prompt into a plan, implementation, and independent review.
-- Scale the worker team to the task and draw from 120 engineering skills.
+- Scale the worker team to the task and draw from 204 engineering skills.
 - Track changes, checks, and retries in a local dashboard.
 
 ## Install the package
@@ -40,7 +40,7 @@ agent-hive ui
 
 ## Engineering skills
 
-- 120 skills cover algorithms, systems, application engineering, machine learning, and more. [Browse the skill index](skills/README.md)
+- 204 skills cover algorithms, systems, application engineering, machine learning, and more. [Browse the skill index](skills/README.md)
 - Each worker gets up to five relevant skills with procedures and verification steps.
 - The dashboard and MCP results show which skills workers received.
 - Each run records every worker session (role, provider, session ID, model, timing, status, and token usage or cost when the CLI reports them). See `sessions` in `agent-hive status`, `get_status`, `get_result`, and the dashboard.

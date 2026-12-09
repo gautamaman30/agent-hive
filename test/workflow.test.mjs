@@ -38,7 +38,12 @@ const output = answer => {
       modelUsage: { 'claude-test-model': { inputTokens: 100, outputTokens: 40, costUSD: 0.0125 } } });
   }
 };
-fs.appendFileSync('calls.jsonl', JSON.stringify({ provider, session, resume, receivedAtomicProcedure: input.includes('Stage writes in the destination filesystem'), readOnly: args.includes('read-only') || args.includes('plan') }) + '\\n');
+fs.appendFileSync('calls.jsonl', JSON.stringify({
+  provider, session, resume,
+  receivedAtomicProcedure: input.includes('Stage writes in the destination filesystem'),
+  receivedAtomicVerification: input.includes('Interrupt before and after replacement and verify readers see a complete record'),
+  readOnly: args.includes('read-only') || args.includes('plan'),
+}) + '\\n');
 if (input.includes('Make the planner fail')) {
   start();
   if (provider === 'codex') send({ type: 'turn.failed', error: { message: 'boom' } });
@@ -103,7 +108,7 @@ test('adaptive team, independent review, revision in the same Codex session, and
   const calls = readFileSync(join(cwd, 'calls.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
   const writes = calls.filter(call => !call.readOnly);
   assert.equal(writes.length, 2);
-  assert.ok(writes.every(call => call.receivedAtomicProcedure));
+  assert.ok(writes.every(call => call.receivedAtomicProcedure && call.receivedAtomicVerification));
   assert.equal(writes[0].session, writes[1].resume);
   assert.equal(calls.filter(call => call.readOnly).length, 9);
 

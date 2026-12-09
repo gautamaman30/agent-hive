@@ -14,6 +14,7 @@ Each skill has a procedure and verification guidance. Agent Hive loads the selec
 - [streaming algorithms](algorithms/streaming-algorithms/SKILL.md)
 - [string matching](algorithms/string-matching/SKILL.md)
 - [numerical stability](algorithms/numerical-stability/SKILL.md)
+- [disjoint set union](algorithms/disjoint-set-union/SKILL.md)
 
 ## Application engineering
 
@@ -27,6 +28,8 @@ Each skill has a procedure and verification guidance. Agent Hive loads the selec
 - [compatibility](application-engineering/compatibility/SKILL.md)
 - [release engineering](application-engineering/release-engineering/SKILL.md)
 - [localization](application-engineering/localization/SKILL.md)
+- [ux task flows](application-engineering/ux-task-flows/SKILL.md)
+- [responsive visual design](application-engineering/responsive-visual-design/SKILL.md)
 
 ## Concurrency
 
@@ -53,6 +56,11 @@ Each skill has a procedure and verification guidance. Agent Hive loads the selec
 - [columnar storage](data-engineering/columnar-storage/SKILL.md)
 - [entity resolution](data-engineering/entity-resolution/SKILL.md)
 - [data lineage](data-engineering/data-lineage/SKILL.md)
+- [sql plan analysis](data-engineering/sql-plan-analysis/SKILL.md)
+- [sql join grain](data-engineering/sql-join-grain/SKILL.md)
+- [outbox relay](data-engineering/outbox-relay/SKILL.md)
+- [schema backfills](data-engineering/schema-backfills/SKILL.md)
+- [database connection limits](data-engineering/database-connection-limits/SKILL.md)
 
 ## Distributed systems
 
@@ -79,8 +87,11 @@ Each skill has a procedure and verification guidance. Agent Hive loads the selec
 - [probabilistic analysis](languages-and-foundations/probabilistic-analysis/SKILL.md)
 - [precision and units](languages-and-foundations/precision-and-units/SKILL.md)
 - [unicode processing](languages-and-foundations/unicode-processing/SKILL.md)
+- [asymptotic complexity](languages-and-foundations/asymptotic-complexity/SKILL.md)
+- [linear algebra shapes](languages-and-foundations/linear-algebra-shapes/SKILL.md)
+- [hash table invariants](languages-and-foundations/hash-table-invariants/SKILL.md)
 
-## Llm systems
+## LLM systems
 
 - [token budgeting](llm-systems/token-budgeting/SKILL.md)
 - [structured decoding](llm-systems/structured-decoding/SKILL.md)
@@ -92,6 +103,10 @@ Each skill has a procedure and verification guidance. Agent Hive loads the selec
 - [grounded generation](llm-systems/grounded-generation/SKILL.md)
 - [agent evaluation](llm-systems/agent-evaluation/SKILL.md)
 - [prompt evaluation](llm-systems/prompt-evaluation/SKILL.md)
+- [durable agent execution](llm-systems/durable-agent-execution/SKILL.md)
+- [always on agent controls](llm-systems/always-on-agent-controls/SKILL.md)
+- [agent harness antipatterns](llm-systems/agent-harness-antipatterns/SKILL.md)
+- [provider documentation lookup](llm-systems/provider-documentation-lookup/SKILL.md)
 
 ## Machine learning
 
@@ -105,6 +120,10 @@ Each skill has a procedure and verification guidance. Agent Hive loads the selec
 - [time series modeling](machine-learning/time-series-modeling/SKILL.md)
 - [representation learning](machine-learning/representation-learning/SKILL.md)
 - [reinforcement learning](machine-learning/reinforcement-learning/SKILL.md)
+- [dataset leakage audit](machine-learning/dataset-leakage-audit/SKILL.md)
+- [model error slicing](machine-learning/model-error-slicing/SKILL.md)
+- [training serving parity](machine-learning/training-serving-parity/SKILL.md)
+- [decision threshold selection](machine-learning/decision-threshold-selection/SKILL.md)
 
 ## Model serving
 
@@ -157,3 +176,86 @@ Each skill has a procedure and verification guidance. Agent Hive loads the selec
 - [package delivery](verification/package-delivery/SKILL.md)
 - [test isolation](verification/test-isolation/SKILL.md)
 - [observability](verification/observability/SKILL.md)
+- [failure minimization](verification/failure-minimization/SKILL.md)
+- [regression bisection](verification/regression-bisection/SKILL.md)
+- [heap retention](verification/heap-retention/SKILL.md)
+- [hang diagnosis](verification/hang-diagnosis/SKILL.md)
+- [mutation testing](verification/mutation-testing/SKILL.md)
+- [characterization testing](verification/characterization-testing/SKILL.md)
+- [virtual clock testing](verification/virtual-clock-testing/SKILL.md)
+- [pairwise testing](verification/pairwise-testing/SKILL.md)
+- [snapshot testing](verification/snapshot-testing/SKILL.md)
+- [test double fidelity](verification/test-double-fidelity/SKILL.md)
+- [table driven tests](verification/table-driven-tests/SKILL.md)
+- [debugging workflow](verification/debugging-workflow/SKILL.md)
+
+## Code maintenance
+
+- [branch by abstraction](code-maintenance/branch-by-abstraction/SKILL.md)
+- [command query separation](code-maintenance/command-query-separation/SKILL.md)
+- [dead code removal](code-maintenance/dead-code-removal/SKILL.md)
+- [domain naming](code-maintenance/domain-naming/SKILL.md)
+- [duplicate rule extraction](code-maintenance/duplicate-rule-extraction/SKILL.md)
+- [extract function](code-maintenance/extract-function/SKILL.md)
+- [guard clauses](code-maintenance/guard-clauses/SKILL.md)
+- [move method](code-maintenance/move-method/SKILL.md)
+- [parameter object](code-maintenance/parameter-object/SKILL.md)
+- [split phase](code-maintenance/split-phase/SKILL.md)
+- [exception boundaries](code-maintenance/exception-boundaries/SKILL.md)
+- [clean code review](code-maintenance/clean-code-review/SKILL.md)
+
+## Design patterns
+
+- [adapter pattern](design-patterns/adapter-pattern/SKILL.md)
+- [builder pattern](design-patterns/builder-pattern/SKILL.md)
+- [chain of responsibility](design-patterns/chain-of-responsibility/SKILL.md)
+- [command pattern](design-patterns/command-pattern/SKILL.md)
+- [composite pattern](design-patterns/composite-pattern/SKILL.md)
+- [decorator pattern](design-patterns/decorator-pattern/SKILL.md)
+- [factory method](design-patterns/factory-method/SKILL.md)
+- [observer pattern](design-patterns/observer-pattern/SKILL.md)
+- [strategy pattern](design-patterns/strategy-pattern/SKILL.md)
+- [visitor pattern](design-patterns/visitor-pattern/SKILL.md)
+- [design pattern selection](design-patterns/design-pattern-selection/SKILL.md)
+
+## Object design
+
+- [composition over inheritance](object-design/composition-over-inheritance/SKILL.md)
+- [dependency inversion](object-design/dependency-inversion/SKILL.md)
+- [encapsulation](object-design/encapsulation/SKILL.md)
+- [entity identity](object-design/entity-identity/SKILL.md)
+- [interface segregation](object-design/interface-segregation/SKILL.md)
+- [liskov substitution](object-design/liskov-substitution/SKILL.md)
+- [open closed principle](object-design/open-closed-principle/SKILL.md)
+- [single responsibility](object-design/single-responsibility/SKILL.md)
+- [valid construction](object-design/valid-construction/SKILL.md)
+- [value objects](object-design/value-objects/SKILL.md)
+- [solid design review](object-design/solid-design-review/SKILL.md)
+
+## Frontend and mobile
+
+- [adaptive navigation](frontend-and-mobile/adaptive-navigation/SKILL.md)
+- [client form validation](frontend-and-mobile/client-form-validation/SKILL.md)
+- [mobile offline sync](frontend-and-mobile/mobile-offline-sync/SKILL.md)
+- [mobile lifecycle state](frontend-and-mobile/mobile-lifecycle-state/SKILL.md)
+- [design token theming](frontend-and-mobile/design-token-theming/SKILL.md)
+- [web rendering performance](frontend-and-mobile/web-rendering-performance/SKILL.md)
+- [optimistic ui updates](frontend-and-mobile/optimistic-ui-updates/SKILL.md)
+- [accessible dialogs](frontend-and-mobile/accessible-dialogs/SKILL.md)
+
+## DevOps
+
+- [ci cache correctness](devops/ci-cache-correctness/SKILL.md)
+- [progressive delivery](devops/progressive-delivery/SKILL.md)
+- [container image builds](devops/container-image-builds/SKILL.md)
+- [restore drills](devops/restore-drills/SKILL.md)
+- [infrastructure drift](devops/infrastructure-drift/SKILL.md)
+- [readiness and shutdown](devops/readiness-and-shutdown/SKILL.md)
+
+## Language idioms
+
+- [typescript discriminated unions](language-idioms/typescript-discriminated-unions/SKILL.md)
+- [python context managers](language-idioms/python-context-managers/SKILL.md)
+- [go error wrapping](language-idioms/go-error-wrapping/SKILL.md)
+- [rust borrowed apis](language-idioms/rust-borrowed-apis/SKILL.md)
+- [javascript async errors](language-idioms/javascript-async-errors/SKILL.md)

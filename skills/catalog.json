@@ -52,6 +52,11 @@
       "cancellation",
       "roundoff",
       "conditioning"
+    ],
+    "disjoint-set-union": [
+      "union find connectivity",
+      "merge disjoint sets",
+      "path compression"
     ]
   },
   "application-engineering": {
@@ -63,7 +68,8 @@
     "component-boundaries": [
       "component architecture",
       "module boundary",
-      "dependency inversion"
+      "module boundaries",
+      "ownership boundaries"
     ],
     "accessibility": [
       "accessibility",
@@ -104,6 +110,18 @@
       "localization",
       "locale",
       "internationalization"
+    ],
+    "ux-task-flows": [
+      "map the user journey",
+      "onboarding flow",
+      "form error recovery",
+      "ui ux",
+      "user experience design"
+    ],
+    "responsive-visual-design": [
+      "responsive visual hierarchy",
+      "layout overflows on phones",
+      "content driven breakpoints"
     ]
   },
   "concurrency": {
@@ -208,6 +226,31 @@
       "lineage",
       "dataset version",
       "reproducible dataset"
+    ],
+    "sql-plan-analysis": [
+      "read an explain plan",
+      "query plan row estimates",
+      "scan versus index seek"
+    ],
+    "sql-join-grain": [
+      "join duplicates report rows",
+      "aggregate before joining",
+      "many to many join fanout"
+    ],
+    "outbox-relay": [
+      "transactional outbox relay",
+      "publish after database commit",
+      "outbox duplicate delivery"
+    ],
+    "schema-backfills": [
+      "resumable data backfill",
+      "backfill while writes continue",
+      "backfill high water mark"
+    ],
+    "database-connection-limits": [
+      "database pool sizing",
+      "connection exhaustion across replicas",
+      "bound database concurrency per replica"
     ]
   },
   "distributed-systems": {
@@ -313,6 +356,21 @@
       "grapheme",
       "normalization",
       "case folding"
+    ],
+    "asymptotic-complexity": [
+      "derive time complexity",
+      "analyze auxiliary space",
+      "bound worst case growth"
+    ],
+    "linear-algebra-shapes": [
+      "trace tensor dimensions",
+      "matrix multiplication shape",
+      "broadcasting axis mismatch"
+    ],
+    "hash-table-invariants": [
+      "hash and equality contract",
+      "collision resolution behavior",
+      "hash table load factor"
     ]
   },
   "llm-systems": {
@@ -367,6 +425,32 @@
       "prompt evaluation",
       "prompt regression",
       "llm judge"
+    ],
+    "durable-agent-execution": [
+      "resume an interrupted agent",
+      "checkpoint and replay agent steps",
+      "agent crash after a tool call"
+    ],
+    "always-on-agent-controls": [
+      "always on agent",
+      "agent spend cap",
+      "unattended agent permissions",
+      "agent event correlation"
+    ],
+    "agent-harness-antipatterns": [
+      "audit the agent harness",
+      "forced delegation",
+      "harness anti patterns",
+      "hidden agent budget"
+    ],
+    "provider-documentation-lookup": [
+      "claude api version",
+      "claude code changelog",
+      "openai sdk version",
+      "openai api parameter",
+      "gemini api version",
+      "provider release notes",
+      "model capability changed"
     ]
   },
   "machine-learning": {
@@ -419,6 +503,26 @@
       "reward function",
       "policy gradient",
       "reinforcement learning"
+    ],
+    "dataset-leakage-audit": [
+      "feature leakage audit",
+      "features available at prediction time",
+      "future information in training"
+    ],
+    "model-error-slicing": [
+      "compare model errors by slice",
+      "subgroup error analysis",
+      "slice regression thresholds"
+    ],
+    "training-serving-parity": [
+      "training serving skew",
+      "compare offline and online features",
+      "preprocessing parity"
+    ],
+    "decision-threshold-selection": [
+      "choose a classification threshold",
+      "precision recall operating point",
+      "threshold with review capacity"
     ]
   },
   "model-serving": {
@@ -630,6 +734,346 @@
       "tracing",
       "observability",
       "structured log"
+    ],
+    "failure-minimization": [
+      "minimize a reproducer",
+      "delta debugging",
+      "reduce a failing input"
+    ],
+    "regression-bisection": [
+      "bisect a regression",
+      "first bad revision",
+      "git bisect"
+    ],
+    "heap-retention": [
+      "growing heap",
+      "retained objects",
+      "heap snapshot leak"
+    ],
+    "hang-diagnosis": [
+      "process is hung",
+      "stuck waiting",
+      "thread dump"
+    ],
+    "mutation-testing": [
+      "mutation score",
+      "surviving mutant",
+      "test assertion strength"
+    ],
+    "characterization-testing": [
+      "characterize legacy behavior",
+      "legacy code without tests",
+      "behavior before refactoring"
+    ],
+    "virtual-clock-testing": [
+      "advance a fake clock",
+      "test timer expiry",
+      "virtual time"
+    ],
+    "pairwise-testing": [
+      "pairwise test matrix",
+      "covering array",
+      "configuration combinations"
+    ],
+    "snapshot-testing": [
+      "review a snapshot diff",
+      "golden file test",
+      "snapshot churn"
+    ],
+    "test-double-fidelity": [
+      "fake versus mock",
+      "test double drift",
+      "in memory fake diverges"
+    ],
+    "table-driven-tests": [
+      "table driven edge cases",
+      "parameterized behavior examples",
+      "test a boundary value matrix"
+    ],
+    "debugging-workflow": [
+      "debug a failing test",
+      "investigate a reproducible bug",
+      "everyday debugging",
+      "isolate the failing step"
+    ]
+  },
+  "code-maintenance": {
+    "branch-by-abstraction": [
+      "replace implementation incrementally",
+      "parallel implementations",
+      "migration abstraction"
+    ],
+    "command-query-separation": [
+      "read method writes",
+      "query has side effects",
+      "separate reads from writes"
+    ],
+    "dead-code-removal": [
+      "remove unreachable code",
+      "delete unused feature",
+      "find unused exports"
+    ],
+    "domain-naming": [
+      "business glossary",
+      "rename misleading variables",
+      "domain vocabulary"
+    ],
+    "duplicate-rule-extraction": [
+      "duplicated business rule",
+      "centralize pricing logic",
+      "same validation rule"
+    ],
+    "extract-function": [
+      "break up a long function",
+      "extract helper function",
+      "name a block of logic"
+    ],
+    "guard-clauses": [
+      "flatten nested conditions",
+      "validate and return early",
+      "reduce nested ifs"
+    ],
+    "move-method": [
+      "feature envy",
+      "method belongs on",
+      "move behavior to its owner"
+    ],
+    "parameter-object": [
+      "long parameter list",
+      "group related arguments",
+      "replace positional arguments"
+    ],
+    "split-phase": [
+      "separate parsing from evaluation",
+      "split calculation from formatting",
+      "named intermediate representation"
+    ],
+    "exception-boundaries": [
+      "choose where to catch errors",
+      "preserve exception causes",
+      "translate dependency errors"
+    ],
+    "clean-code-review": [
+      "clean code review",
+      "improve code readability",
+      "clean up confusing code",
+      "clean code"
+    ]
+  },
+  "design-patterns": {
+    "adapter-pattern": [
+      "translate incompatible interfaces",
+      "wrap a legacy interface",
+      "adapt a vendor client"
+    ],
+    "builder-pattern": [
+      "construct an object in stages",
+      "fluent construction",
+      "many optional construction fields"
+    ],
+    "chain-of-responsibility": [
+      "ordered handler chain",
+      "pass request to next handler",
+      "first handler that accepts"
+    ],
+    "command-pattern": [
+      "replayable action object",
+      "queue operations as objects",
+      "undoable action"
+    ],
+    "composite-pattern": [
+      "leaf and container share an interface",
+      "treat groups and leaves uniformly",
+      "nested object hierarchy"
+    ],
+    "decorator-pattern": [
+      "stack optional wrappers",
+      "wrap behavior transparently",
+      "compose logging and caching wrappers"
+    ],
+    "factory-method": [
+      "subclass chooses what to instantiate",
+      "override object creation",
+      "factory hook"
+    ],
+    "observer-pattern": [
+      "subscribe to object changes",
+      "notify registered listeners",
+      "unsubscribe lifecycle"
+    ],
+    "strategy-pattern": [
+      "interchangeable algorithms",
+      "select a policy at runtime",
+      "swap calculation rules"
+    ],
+    "visitor-pattern": [
+      "operations across a stable type hierarchy",
+      "visit each syntax node",
+      "double dispatch"
+    ],
+    "design-pattern-selection": [
+      "choose a design pattern",
+      "review design patterns",
+      "select an object design pattern"
+    ]
+  },
+  "object-design": {
+    "composition-over-inheritance": [
+      "prefer object composition",
+      "fragile base class",
+      "replace subclass with delegation"
+    ],
+    "dependency-inversion": [
+      "policy imports infrastructure",
+      "invert dependency direction",
+      "domain owns the port"
+    ],
+    "encapsulation": [
+      "hide mutable internal state",
+      "protect object invariants",
+      "return defensive copies"
+    ],
+    "entity-identity": [
+      "same entity after changes",
+      "stable domain identity",
+      "equality by identifier"
+    ],
+    "interface-segregation": [
+      "clients implement unused methods",
+      "split a broad interface",
+      "role-specific interfaces"
+    ],
+    "liskov-substitution": [
+      "subtype breaks caller contract",
+      "substitutable subtype",
+      "strengthens preconditions"
+    ],
+    "open-closed-principle": [
+      "add variants without editing existing logic",
+      "extension seam for new variants",
+      "extend behavior without modification"
+    ],
+    "single-responsibility": [
+      "multiple reasons to change",
+      "separate unrelated responsibilities",
+      "one reason to change"
+    ],
+    "valid-construction": [
+      "prevent partially initialized objects",
+      "constructor invariants",
+      "make invalid states unrepresentable"
+    ],
+    "value-objects": [
+      "equality by value",
+      "immutable domain value",
+      "money amount and currency"
+    ],
+    "solid-design-review": [
+      "solid principles",
+      "apply solid",
+      "oop design",
+      "object oriented design"
+    ]
+  },
+  "frontend-and-mobile": {
+    "adaptive-navigation": [
+      "collapse navigation on mobile",
+      "preserve navigation state",
+      "mobile tab navigation"
+    ],
+    "client-form-validation": [
+      "validate fields on blur",
+      "accessible validation errors",
+      "preserve invalid form inputs"
+    ],
+    "mobile-offline-sync": [
+      "offline edits sync",
+      "mobile pending changes",
+      "reconcile offline drafts"
+    ],
+    "mobile-lifecycle-state": [
+      "restore app after process death",
+      "mobile background foreground",
+      "restore mobile navigation"
+    ],
+    "design-token-theming": [
+      "semantic color tokens",
+      "theme token migration",
+      "dark mode design tokens"
+    ],
+    "web-rendering-performance": [
+      "reduce layout thrashing",
+      "long rendering tasks",
+      "profile browser rendering"
+    ],
+    "optimistic-ui-updates": [
+      "rollback optimistic ui",
+      "optimistic form update",
+      "reconcile optimistic changes"
+    ],
+    "accessible-dialogs": [
+      "dialog focus restoration",
+      "keyboard modal interaction",
+      "focus trap dialog"
+    ]
+  },
+  "devops": {
+    "ci-cache-correctness": [
+      "stale ci cache",
+      "dependency cache key",
+      "cold and warm builds"
+    ],
+    "progressive-delivery": [
+      "canary rollout abort",
+      "shift production traffic gradually",
+      "compare canary to baseline"
+    ],
+    "container-image-builds": [
+      "reduce container image size",
+      "container multi stage build",
+      "reproducible container build"
+    ],
+    "restore-drills": [
+      "test restoring a backup",
+      "database recovery drill",
+      "point in time recovery test"
+    ],
+    "infrastructure-drift": [
+      "infrastructure drift plan",
+      "reconcile cloud drift",
+      "terraform state mismatch"
+    ],
+    "readiness-and-shutdown": [
+      "readiness versus liveness",
+      "drain connections on shutdown",
+      "startup readiness probe"
+    ]
+  },
+  "language-idioms": {
+    "typescript-discriminated-unions": [
+      "typescript exhaustive switch",
+      "narrow a tagged union",
+      "typescript impossible states"
+    ],
+    "python-context-managers": [
+      "python context manager cleanup",
+      "use contextlib exitstack",
+      "python exception safe resource handling"
+    ],
+    "go-error-wrapping": [
+      "go errors is and as",
+      "preserve wrapped go errors",
+      "go sentinel error handling"
+    ],
+    "rust-borrowed-apis": [
+      "rust borrowed slice api",
+      "avoid unnecessary rust clones",
+      "rust ownership at boundaries"
+    ],
+    "javascript-async-errors": [
+      "javascript unhandled promise rejection",
+      "async error propagation",
+      "await parallel promises"
     ]
   }
 }
