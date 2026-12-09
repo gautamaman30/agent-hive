@@ -1,55 +1,32 @@
 # Agent Hive
 
-A local software factory for Codex and Claude Code.
+A software factory for Codex and Claude Code. Describe a feature, and a team of AI workers plans, builds, tests, and reviews it using 217 engineering skills.
 
-- Turn a coding prompt into a plan, implementation, and independent review.
-- Scale the worker team to the task and draw from 217 engineering skills.
-- Track changes, checks, and retries in a local dashboard.
+![Bee workers moving a task through plan, build, test, and review in Agent Hive](https://raw.githubusercontent.com/gautamaman30/agent-hive/main/docs/agent-hive.gif)
 
-## Install the package
+## Quickstart with MCP
 
-- Requires Node.js 22.13+, Git, and a signed-in Codex or Claude Code CLI.
-- Once published, install globally with the commands below.
+### 1. Install Agent Hive
+
+You need Node.js 22.13+, Git, and a signed-in Codex or Claude Code CLI.
 
 ```sh
 npm install -g @aman.gautam55/agent-hive
-agent-hive --help
-agent-hive --version
 ```
 
-- Install in a project with `npm install @aman.gautam55/agent-hive` and run `npx agent-hive`.
-- From source, run `npm ci && npm run build`, then `node dist/cli.js --help`.
+### 2. Connect your coding agent
 
-## Run a task
+| Client | Command |
+| --- | --- |
+| Claude Code | `claude mcp add -s user agent-hive -- agent-hive mcp` |
+| Codex | `codex mcp add agent-hive -- agent-hive mcp` |
 
-```sh
-agent-hive run "Add CSV export to the reports page" --agent codex --check '["npm","test"]'
-agent-hive ui
-```
+Restart your session so the new tools load.
 
-- Run from the working tree you want Agent Hive to edit.
-- Open the address printed by `agent-hive ui` to see progress and verification results.
-- Use `--background` to get a run ID. Inspect it with `agent-hive status <id>` or continue with `agent-hive resume <id>`.
-- Use `agent-hive stop <id>` to request interruption. Check `agent-hive status <id>` for `interrupted` before resuming.
-- Repeat `--check` to supply multiple commands. Defaults include available npm checks and a diff check in Git repositories with commits.
+<details>
+<summary>Configure Codex with TOML</summary>
 
-## Worker selection
-
-- The planner sets acceptance criteria and decides which parts need specialist investigation.
-- Up to four specialists investigate concurrently and save findings for resume.
-- The implementation engineer owns the edits and revises them after failed checks or review.
-- A run completes when all checks pass and the reviewer confirms the criteria are met. Resuming verification reruns checks on the current files.
-
-## Engineering skills
-
-- 217 skills cover algorithms, systems, application engineering, machine learning, and more. [Browse the skill index](skills/README.md)
-- Each worker gets up to five relevant skills with procedures and verification steps.
-- The dashboard and MCP results show which skills workers received.
-- Each run records every worker session (role, provider, session ID, model, timing, status, and token usage or cost when the CLI reports them). See `sessions` in `agent-hive status`, `get_status`, `get_result`, and the dashboard.
-
-## Call it from a coding agent
-
-### Codex
+Add this to `~/.codex/config.toml`.
 
 ```toml
 [mcp_servers.agent-hive]
@@ -57,15 +34,58 @@ command = "agent-hive"
 args = ["mcp"]
 ```
 
-### Claude Code
+</details>
 
-```sh
-claude mcp add agent-hive -- agent-hive mcp
+### 3. Open a session and ask
+
+Open `codex` or `claude` in your project and describe the feature. Mention Agent Hive and leave the rest to the hive.
+
+```text
+Use agent-hive to build a REST API for team invoices: create, list with
+filters and pagination, mark as paid, and export to PDF.
 ```
 
-- Ask your agent to start a run and return its ID. Use `start_run`, `get_status`, and `get_result` to run and inspect work, `stop_run` to request interruption by run ID, and `get_version` to check the server version.
-- Workers use the recognized calling provider. For clients with a generic name, set `--agent claude` or `--agent codex`.
-- Use absolute paths for the executable or `cwd` when your client starts outside your shell environment or project.
+The hive plans the work, splits it across engineers, writes and runs the tests, and reviews the result. Your agent gets a run ID right away and reports back when the run finishes. Run `agent-hive ui` to watch it live.
+
+<details>
+<summary>MCP tools and client options</summary>
+
+| Tool | Purpose |
+| --- | --- |
+| `start_run` | Start a task and get its run ID |
+| `get_status` | Check the current stage and recent events |
+| `get_result` | Read the outcome, checks, and review evidence |
+| `stop_run` | Request a stop and keep the checkpoint for resume |
+| `get_version` | Check the running MCP server version |
+
+- Agent Hive detects Codex and Claude Code and uses the matching workers. For other MCP clients, launch with `agent-hive mcp --agent codex` or `--agent claude`.
+- If your client starts outside your shell or project, use the full path to `agent-hive` or pass `--cwd`.
+
+</details>
+
+## Run a task from the terminal
+
+```sh
+agent-hive run "Add CSV export to the reports page" --agent codex --check '["npm","test"]'
+```
+
+Run from the working tree you want to edit. Use `--agent claude` for Claude Code. Repeat `--check` to add verification commands. Defaults include available npm checks and a diff check in Git repositories with commits.
+
+| To | Run |
+| --- | --- |
+| Start a task in the background | Add `--background` to the run command to get its ID |
+| Inspect a run | `agent-hive status <id>` |
+| Request a stop | `agent-hive stop <id>` |
+| Continue from a checkpoint | `agent-hive resume <id>` |
+| Open the dashboard | `agent-hive ui`, then open the printed URL |
+| List commands or check the version | `agent-hive --help` or `agent-hive --version` |
+
+After requesting a stop, check for `interrupted` before resuming. Press Ctrl+C to interrupt and save progress on a foreground run.
+
+### Other installation options
+
+- Install in a project with `npm install @aman.gautam55/agent-hive` and run `npx agent-hive`.
+- From source, run `npm ci && npm run build`, then `node dist/cli.js --help`.
 
 ## Call it from Node
 
@@ -83,7 +103,18 @@ const finished = await executeRun(run.id);
 console.log(finished.status, getRun(run.id).review);
 ```
 
-- Pass an `AbortSignal` to `executeRun` or press Ctrl+C in a foreground CLI run to interrupt and save progress.
+Pass an `AbortSignal` to `executeRun` to interrupt and save progress.
+
+## How the factory works
+
+1. A planner sets acceptance criteria and decides where specialist input is needed.
+2. Up to four specialists investigate concurrently and save findings for resume.
+3. An implementation worker edits the project and revises the changes if checks or review fail.
+4. The run completes when checks pass and an independent reviewer verifies the criteria. Resuming verification reruns checks against the current files.
+
+The 217 skills cover algorithms, systems, application engineering, machine learning, and more. Each worker gets up to five relevant guides with procedures and verification steps. [Browse the skill index](skills/README.md)
+
+The dashboard and MCP results show the skills selected. Run records include worker roles, providers, session IDs, models, timing, and status, plus token usage or cost when the provider reports them. Look for `sessions` in the dashboard, `agent-hive status`, `get_status`, or `get_result`.
 
 ## Local data
 
