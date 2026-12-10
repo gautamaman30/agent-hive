@@ -2,13 +2,49 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { basename, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getRun, listRuns } from './store.js';
+import { resumeBackground, startBackground } from './background.js';
+import { createRun } from './engine.js';
+import { getRun, listRuns, stopRun } from './store.js';
 import { runTitle } from './title.js';
 
 const ui = new URL('../ui/', import.meta.url);
 const types: Record<string, string> = { html: 'text/html', js: 'text/javascript', css: 'text/css' };
 // Lowercase path segments with a known extension: no dotfiles, traversal, backslashes or encoded characters.
 const SAFE_ASSET = /^[a-z0-9-]+(\/[a-z0-9-]+)*\.(html|js|css)$/;
+const RUN_ACTION = /^\/api\/runs\/([0-9a-f-]{36})\/(stop|resume|restart)$/;
+
+function sendJson(response: ServerResponse, data: unknown, status = 200) {
+  response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+  response.end(JSON.stringify(data));
+}
+
+async function actOnRun(id: string, action: string, response: ServerResponse, directory?: string) {
+  try {
+    if (action === 'stop') {
+      sendJson(response, stopRun(id, directory));
+      return;
+    }
+    if (action === 'resume') {
+      sendJson(response, await resumeBackground(id, directory));
+      return;
+    }
+    const original = getRun(id, directory);
+    if (original.status === 'running' || original.status === 'queued') {
+      sendJson(response, { error: 'Stop the active run before running it again.' }, 409);
+      return;
+    }
+    const run = await createRun({
+      objective: original.objective, cwd: original.cwd, provider: original.provider,
+      maxEngineers: original.maxEngineers, maxAttempts: Math.min(original.maxAttempts, 10),
+      checks: original.discoverChecks ? undefined : original.checks, factoryDirectory: directory,
+    });
+    await startBackground(run.id, directory);
+    sendJson(response, { id: run.id, status: run.status }, 202);
+  } catch (error) {
+    const missing = (error as NodeJS.ErrnoException).code === 'ENOENT';
+    sendJson(response, { error: (error as Error).message }, missing ? 404 : 500);
+  }
+}
 
 /** Regular files under ui/ that may be served, as URL paths relative to ui/. */
 export function dashboardAssets(): Set<string> {
@@ -33,9 +69,14 @@ export function dashboardHandler(expectedHost: () => string, directory?: string)
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'");
-    if (request.method !== 'GET') { response.writeHead(405).end(); return; }
-
     const path = request.url?.split('?')[0] ?? '';
+    const action = RUN_ACTION.exec(path);
+    if (action) {
+      if (request.method !== 'POST') { response.writeHead(405).end(); return; }
+      if (request.headers.origin !== `http://${expectedHost()}`) { response.writeHead(403).end(); return; }
+      return actOnRun(action[1], action[2], response, directory);
+    }
+    if (request.method !== 'GET') { response.writeHead(405).end(); return; }
     try {
       const asset = path === '/' ? 'index.html' : path.slice(1);
       if (path.startsWith('/') && assets.has(asset)) {

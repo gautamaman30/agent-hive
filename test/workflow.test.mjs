@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +8,10 @@ import { test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { dashboardHandler, serveDashboard } from '../dist/dashboard.js';
 import { createRun, executeRun, getRun } from '../dist/index.js';
+
+// This file acts as the coordinator for fixture providers, even when npm test
+// itself runs inside a worker.
+delete process.env.AGENT_HIVE_WORKER;
 
 const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
@@ -39,8 +43,8 @@ const output = answer => {
       modelUsage: { 'claude-test-model': { inputTokens: 100, outputTokens: 40, costUSD: 0.0125 } } });
   }
 };
-fs.appendFileSync('calls.jsonl', JSON.stringify({
-  provider, session, resume,
+fs.appendFileSync(process.env.HIVE_TEST_LOG || 'calls.jsonl', JSON.stringify({
+  provider, session, resume, cwd: process.cwd(), guides: [...input.matchAll(/^\\[([a-z0-9-]+)\\] ###/gm)].map(match => match[1]),
   receivedAtomicProcedure: input.includes('Stage writes in the destination filesystem'),
   receivedAtomicVerification: input.includes('Interrupt before and after replacement and verify readers see a complete record'),
   listedIndexedDB: /^frontend-and-mobile: .*\\bindexeddb-migrations\\b/m.test(input),
@@ -48,6 +52,9 @@ fs.appendFileSync('calls.jsonl', JSON.stringify({
   receivedIndexedDBVerification: input.includes("Hold an old tab's connection open"),
   readOnly: args.includes('read-only') || args.includes('plan'),
 }) + '\\n');
+if (process.env.HIVE_TEST_UNOWNED && input.includes('Implement the objective')) {
+  fs.writeFileSync(process.env.HIVE_TEST_UNOWNED, 'overwritten by writer');
+}
 if (input.includes('Make the planner fail')) {
   start();
   if (provider === 'codex') send({ type: 'turn.failed', error: { message: 'boom' } });
@@ -57,9 +64,39 @@ if (input.includes('Make the planner fail')) {
   start();
   setTimeout(() => output('late'), 60_000);
 } else if (input.includes('Decide whether parallel')) {
-  output(JSON.stringify({ steps: ['Write the flag'], criteria: ['Flag says ready'], skills: ['atomic-files'], specialistSkills: { Bounds: ['formal-invariants'] }, assignments: ['Bounds', 'Compatibility', 'Ordering', 'Parsing', 'Precision', 'Persistence'] }));
+  if (process.env.HIVE_TEST_PLAN || process.env.HIVE_TEST_PLAN_ONLY) output(process.env.HIVE_TEST_PLAN || process.env.HIVE_TEST_PLAN_ONLY);
+  else output(JSON.stringify({ steps: ['Write the flag'], criteria: ['Flag says ready'], skills: ['atomic-files'], specialistSkills: { 'Check the flag invariant': ['formal-invariants'] }, assignments: input.includes('IndexedDB version upgrade') ? ['Check the flag invariant', 'Compatibility', 'Ordering', 'Parsing', 'Precision', 'Persistence'] : [] }));
 } else if (input.includes('Investigate one specific part')) {
   output('The output must be ready with no newline.');
+} else if (process.env.HIVE_TEST_PLAN && input.includes('Implement the objective')) {
+  const [file] = JSON.parse(input.split('Owned paths: ')[1].split('\\n')[0]);
+  const ledger = process.env.HIVE_TEST_LOG;
+  const mark = event => fs.appendFileSync(ledger, JSON.stringify({ event, file }) + '\\n');
+  mark('start');
+  start();
+  async function write() {
+    if (process.env.HIVE_TEST_WAIT) await new Promise(resolve => setTimeout(resolve, 60000));
+    if (file === 'consumer') fs.writeFileSync(file, fs.readFileSync('toolbar'));
+    else {
+      if (process.env.HIVE_TEST_BARRIER) {
+        for (let n = 0; !fs.readFileSync(ledger, 'utf8').includes('"event":"start","file":"' + (file === 'toolbar' ? 'pipeline' : 'toolbar') + '"'); n++) {
+          if (n > 200) throw Error('Missing concurrent writer');
+          await new Promise(resolve => setTimeout(resolve, 10));
+        }
+      }
+      if (file === process.env.HIVE_TEST_LAST) await new Promise(resolve => setTimeout(resolve, 150));
+      fs.writeFileSync(file, file === 'pipeline' && process.env.HIVE_TEST_REPAIR && !resume ? 'pending' : 'ready');
+    }
+    if (file === 'toolbar' && process.env.HIVE_TEST_SECOND) fs.writeFileSync('toolbar-more', 'ready');
+    if (process.env.HIVE_TEST_ESCAPE) fs.writeFileSync('unowned', 'changed');
+    mark('end');
+    output('Updated ' + file);
+  }
+  write();
+} else if (process.env.HIVE_TEST_PLAN) {
+  const passed = fs.readFileSync('pipeline', 'utf8') === 'ready' && fs.readFileSync('consumer', 'utf8') === 'ready';
+  const repairIds = JSON.parse(process.env.HIVE_TEST_REPAIR_IDS || '["process"]');
+  output(JSON.stringify({ summary: 'Combined files inspected', repairStreams: repairIds ?? undefined, evidence: [{passed, evidence: 'Read pipeline and consumer'}] }));
 } else if (input.includes('Implement the objective')) {
   fs.writeFileSync('flag.txt', resume ? 'ready' : 'pending');
   output('Updated flag.txt.');
@@ -94,19 +131,21 @@ function fixture(context) {
 
 test('adaptive team, independent review, revision in the same Codex session, and dashboard', async context => {
   const { cwd, factoryDirectory, env, checks } = fixture(context);
-  const objective = 'Write a ready flag for an IndexedDB version upgrade';
+  const objective = 'Use an atomic write for an IndexedDB version upgrade';
   const result = JSON.parse(execFileSync(process.execPath, [
     cli, 'run', objective, '--cwd', cwd, '--data-dir', factoryDirectory,
     '--check', JSON.stringify(checks[0]), '--json',
   ], { env, encoding: 'utf8' }));
   assert.equal(result.status, 'completed');
   assert.equal(result.attempts, 2);
+  assert.equal(result.maxEngineers, 5);
+  assert.equal(result.roster.length, 5);
   assert.equal(result.assignments.length, 6);
   assert.equal(result.specialistFindings.length, 6);
   assert.equal(result.review.evidence[0].passed, true);
   assert.ok(result.skillUsage.find(item => item.role === 'implement').skills.includes('atomic-files'));
   assert.ok(result.skillUsage.find(item => item.role === 'implement').skills.includes('indexeddb-migrations'));
-  assert.ok(result.skillUsage.find(item => item.assignment === 'Bounds').skills.includes('formal-invariants'));
+  assert.ok(result.skillUsage.find(item => item.assignment === 'Check the flag invariant').skills.includes('formal-invariants'));
   assert.equal(result.results[0].code, 0);
   assert.deepEqual(result.history.map(attempt => attempt.results[0].code), [1, 0]);
   assert.equal(result.components[0].files[0], 'flag.txt');
@@ -203,9 +242,16 @@ test('Claude workers via MCP report evidence and can be stopped', async context 
   assert.equal(initialized.protocolVersion, '2025-11-25');
   assert.deepEqual(initialized.serverInfo, { name: 'agent-hive', version });
   assert.deepEqual((await rpc('tools/list')).tools.map(tool => tool.name).sort(),
-    ['get_result', 'get_status', 'get_version', 'start_run', 'stop_run']);
+    ['get_result', 'get_status', 'get_version', 'resume_run', 'start_run', 'stop_run']);
   assert.deepEqual((await rpc('tools/call', { name: 'get_version' })).structuredContent, initialized.serverInfo);
-  const start = await rpc('tools/call', { name: 'start_run', arguments: { objective: 'Set ready flag', cwd, checks } });
+  for (const maxEngineers of [0, -1, 1.5, 'nope', null, JSON.rawJSON('1.0000000000000001'),
+    JSON.rawJSON('90071992547409911e-1'), JSON.rawJSON('9.9999999999999999e-1')]) {
+    const invalid = await rpc('tools/call', { name: 'start_run', arguments: { objective: 'Invalid cap', maxEngineers } });
+    assert.ok(invalid.isError);
+    assert.match(invalid.content[0].text, /positive safe integer/);
+  }
+  assert.equal(existsSync(factoryDirectory), false, 'invalid caps created no run');
+  const start = await rpc('tools/call', { name: 'start_run', arguments: { objective: 'Set ready flag', cwd, checks, maxEngineers: JSON.rawJSON('10.0e-1') } });
   assert.equal(start.isError, undefined, JSON.stringify(start));
   const runId = start.structuredContent.id;
   await context.test('detached run reached completion', { timeout: 10_000 }, async () => {
@@ -220,16 +266,23 @@ test('Claude workers via MCP report evidence and can be stopped', async context 
     assert.equal(result.review.passed, true);
     assert.equal(getRun(runId, factoryDirectory).attempts, 2);
     assert.equal(getRun(runId, factoryDirectory).provider, 'claude');
-    assert.equal(result.sessions.length, 11);
+    const run = getRun(runId, factoryDirectory);
+    assert.equal(run.maxEngineers, 1);
+    assert.deepEqual(run.roster, [1]);
+    assert.ok(run.sessions.every(session => session.engineer === 1));
+    assert.deepEqual(run.assignments, []);
+    assert.equal(result.sessions.length, 5);
     assert.ok(result.sessions.every(session => session.model === 'claude-test-model' && session.costUsd === 0.0125 &&
       session.usage.totalTokens === 1150 && session.status === 'completed'));
     const status = (await rpc('tools/call', { name: 'get_status', arguments: { id: runId } })).structuredContent;
-    assert.equal(status.sessions.length, 11);
+    assert.equal(status.sessions.length, 5);
     assert.deepEqual(Object.keys(status.sessions[0]).sort(), ['costUsd', 'model', 'provider', 'role', 'startedAt', 'endedAt', 'status', 'usage'].sort());
     assert.deepEqual(Object.keys(status).sort(), ['events', 'id', 'sessions', 'stage', 'status'].sort());
   });
   assert.deepEqual((await rpc('tools/call', { name: 'stop_run', arguments: { id: runId } })).structuredContent,
     { id: runId, status: 'completed', stopRequested: false });
+  assert.deepEqual((await rpc('tools/call', { name: 'resume_run', arguments: { id: runId } })).structuredContent,
+    { id: runId, status: 'completed', resumeRequested: false });
 
   await context.test('stop a live worker and keep its checkpoint', { timeout: 10_000 }, async () => {
     const started = await rpc('tools/call', { name: 'start_run', arguments: { objective: 'Take your time', cwd, checks } });
@@ -255,7 +308,100 @@ test('Claude workers via MCP report evidence and can be stopped', async context 
     assert.deepEqual((await rpc('tools/call', { name: 'stop_run', ...args })).structuredContent,
       { id, status: 'interrupted', stopRequested: false });
   });
+
+  await context.test('resume a blocked run with the same implementation session', { timeout: 10_000 }, async () => {
+    const run = await createRun({ objective: 'Set ready flag', cwd, checks, factoryDirectory,
+      provider: 'codex', maxAttempts: 1, maxEngineers: 1 });
+    const attempt = spawnSync(process.execPath, [cli, 'resume', run.id, '--data-dir', factoryDirectory, '--json'], { env, encoding: 'utf8' });
+    assert.equal(attempt.status, 1);
+    const blocked = getRun(run.id, factoryDirectory);
+    assert.equal(blocked.status, 'blocked');
+    const sessionId = blocked.sessions.find(session => session.role === 'implement').id;
+    const result = await rpc('tools/call', { name: 'resume_run', arguments: { id: run.id } });
+    assert.deepEqual(result.structuredContent, { id: run.id, status: 'blocked', resumeRequested: true });
+    const completed = await waitForRun(run.id, factoryDirectory, saved => saved.status === 'completed');
+    assert.equal(completed.provider, 'codex', 'the MCP caller uses Claude but the saved run uses Codex');
+    assert.equal(completed.sessions.filter(session => session.role === 'plan').length, 1);
+    const implementations = completed.sessions.filter(session => session.role === 'implement');
+    assert.deepEqual(implementations.map(session => session.id), [sessionId, sessionId]);
+  });
   server.stdin.end();
+});
+
+async function waitForRun(id, directory, ready) {
+  let run;
+  for (let i = 0; i < 100; i++) {
+    run = getRun(id, directory);
+    if (ready(run)) return run;
+    await wait(50);
+  }
+  assert.fail(`Run stayed ${run.status} at ${run.stage}. ${run.explanation ?? ''}`);
+}
+
+test('resuming rejects invalid saved workstream ownership and prerequisites before launching workers', async context => {
+  const { cwd, factoryDirectory, env, checks } = fixture(context);
+  for (const [second, expected] of [
+    [{ ownedPaths: ['owned'], dependsOn: [] }, /Overlapping workstream ownership/],
+    [{ ownedPaths: ['other'], dependsOn: ['missing'] }, /Unknown workstream prerequisite/],
+  ]) {
+    const run = await createRun({ objective: 'Set ready flag', cwd, checks, factoryDirectory, provider: 'codex' });
+    run.status = 'interrupted';
+    run.stage = 'implement';
+    run.plan = { steps: ['Implement'], criteria: ['Check the result'], workstreams: [
+      { id: 'first', assignment: 'First change', ownedPaths: ['owned'], dependsOn: [] },
+      { id: 'second', assignment: 'Second change', ...second },
+    ] };
+    writeFileSync(join(factoryDirectory, run.id + '.json'), JSON.stringify(run));
+    const resumed = spawnSync(process.execPath, [cli, 'resume', run.id, '--data-dir', factoryDirectory, '--json'], { env, encoding: 'utf8' });
+    assert.equal(resumed.status, 1, resumed.stderr);
+    const blocked = getRun(run.id, factoryDirectory);
+    assert.equal(blocked.status, 'blocked');
+    assert.match(blocked.explanation, expected);
+    assert.equal(blocked.sessions, undefined);
+    assert.equal(existsSync(join(cwd, 'calls.jsonl')), false);
+  }
+});
+
+test('dashboard actions require same-origin POSTs and control saved runs', { timeout: 10_000 }, async context => {
+  const { cwd, factoryDirectory, env, checks } = fixture(context);
+  const originalPath = process.env.PATH;
+  process.env.PATH = env.PATH;
+  context.after(() => { process.env.PATH = originalPath; });
+  const run = await createRun({ objective: 'Set ready flag', cwd, checks, factoryDirectory, provider: 'codex', maxEngineers: 1 });
+  const host = '127.0.0.1:4321';
+  const handle = dashboardHandler(() => host, factoryDirectory);
+  const request = (path, method = 'POST', origin = `http://${host}`) => new Promise(resolve => {
+    const response = {
+      status: 200,
+      headers: {},
+      setHeader(key, value) { this.headers[key] = value; },
+      writeHead(status, headers) { this.status = status; Object.assign(this.headers, headers); return this; },
+      end(body) { resolve({ status: this.status, headers: this.headers, data: body && JSON.parse(body) }); },
+    };
+    handle({ method, url: path, headers: { host, origin } }, response);
+  });
+  const path = '/api/runs/' + run.id;
+  assert.equal((await request(path + '/stop', 'GET')).status, 405);
+  assert.equal((await request(path + '/stop', 'POST', 'http://localhost:4321')).status, 403);
+  assert.equal((await request(path + '/stop', 'POST', '')).status, 403);
+  assert.equal((await request(path + '/restart')).status, 409);
+  assert.deepEqual((await request(path + '/stop')).data, { id: run.id, status: 'queued', stopRequested: true });
+  assert.equal((await request(path + '/resume')).data.resumeRequested, true);
+  await waitForRun(run.id, factoryDirectory, saved => saved.status === 'interrupted');
+  assert.equal((await request(path + '/resume')).data.resumeRequested, true);
+  await waitForRun(run.id, factoryDirectory, saved => saved.status === 'completed');
+  const detail = await request(path, 'GET');
+  assert.equal(detail.headers['Cache-Control'], 'no-store');
+  assert.equal(detail.data.status, 'completed');
+  const repeat = await request(path + '/restart');
+  assert.equal(repeat.status, 202);
+  assert.notEqual(repeat.data.id, run.id);
+  const repeated = await waitForRun(repeat.data.id, factoryDirectory, saved => saved.status === 'completed');
+  assert.equal(repeated.objective, run.objective);
+  assert.equal(repeated.cwd, run.cwd);
+  assert.equal(repeated.maxEngineers, run.maxEngineers);
+  assert.deepEqual(repeated.checks, run.checks);
+  assert.equal(getRun(run.id, factoryDirectory).status, 'completed');
 });
 
 test('CLI reports the package version and can stop a queued run before it starts', async context => {
@@ -355,6 +501,7 @@ test('runs saved before sessions existed load through the CLI and MCP', async co
   const status = JSON.parse(execFileSync(process.execPath, [cli, 'status', id, '--data-dir', factoryDirectory], { env, encoding: 'utf8' }));
   assert.equal(status.sessions, undefined);
   assert.equal(status.session, 'thread-1');
+  assert.equal(status.maxEngineers, 5);
   assert.deepEqual(JSON.parse(execFileSync(process.execPath, [cli, 'list', '--data-dir', factoryDirectory], { env, encoding: 'utf8' })),
     [{ id, objective: 'Legacy run', status: 'completed', stage: 'review' }]);
 
@@ -510,4 +657,324 @@ test('worker provider resolution recognizes both calling agents', async () => {
   assert.equal(clientProvider('Claude Code'), 'claude');
   assert.equal(clientProvider('codex-mcp-client'), 'codex');
   assert.equal(clientProvider('generic-client'), undefined);
+});
+
+const scopedPlan = {
+  steps: ['Implement the two independent changes and consume the toolbar output'],
+  criteria: ['Both features work together'], assignments: [], skills: ['atomic-files', 'accessible-dialogs'],
+  workstreams: [
+    { id: 'ui', assignment: 'Implement roving tabindex and arrow key movement', ownedPaths: ['toolbar'], dependsOn: [] },
+    { id: 'process', assignment: 'Close child stdin and drain stdout and stderr', ownedPaths: ['pipeline'], dependsOn: [] },
+    { id: 'reader', assignment: 'Consume the toolbar output', ownedPaths: ['consumer'], dependsOn: ['ui'] },
+  ],
+};
+function scopedFixture(context) {
+  const f = fixture(context);
+  const ledger = join(f.cwd, '..', 'ledger');
+  f.env.HIVE_TEST_LOG = ledger;
+  f.env.HIVE_TEST_PLAN = JSON.stringify(scopedPlan);
+  const objective = 'Repair toolbar keyboard navigation and the child process I/O pipeline';
+  const check = [process.execPath, '-e', "for (const p of ['toolbar','pipeline','consumer']) if (require('fs').readFileSync(p,'utf8') !== 'ready') process.exit(1)"];
+  const args = [cli, 'run', objective, '--max-engineers', '2', '--cwd', f.cwd, '--check', JSON.stringify(check), '--data-dir', f.factoryDirectory, '--json'];
+  return { ...f, args, ledger, check, objective };
+}
+
+test('scoped writers overlap, integrate deterministically, verify dependencies, and revise only their own session', async context => {
+  for (const [provider, last] of [['codex', 'toolbar'], ['claude', 'pipeline']]) {
+    await context.test(provider, sub => {
+      const { cwd, env, args, ledger } = scopedFixture(sub);
+      writeFileSync(join(cwd, 'personal'), 'untracked user bytes');
+      if (provider === 'codex') {
+        execFileSync('git', ['init', '--quiet'], { cwd });
+        execFileSync('git', ['add', 'personal'], { cwd });
+        execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com',
+          '-c', 'commit.gpgSign=false', '-c', 'core.hooksPath=/dev/null', 'commit', '--quiet', '-m', 'Fixture'], { cwd });
+        writeFileSync(join(cwd, 'personal'), 'dirty user bytes');
+      }
+      const userBytes = readFileSync(join(cwd, 'personal'));
+      const output = spawnSync(process.execPath, [...args, '--agent', provider], {
+        env: { ...env, HIVE_TEST_LAST: last, HIVE_TEST_BARRIER: '1', HIVE_TEST_REPAIR: '1' }, encoding: 'utf8',
+      });
+      assert.equal(output.status, 0, output.stderr + output.stdout);
+      const run = JSON.parse(output.stdout);
+      assert.deepEqual(readFileSync(join(cwd, 'personal')), userBytes);
+      assert.deepEqual(run.roster, [1, 2]);
+      assert.deepEqual(run.events.filter(e => e.message.startsWith('Integrated')).map(e => e.message),
+        ['Integrated · ui', 'Integrated · process', 'Integrated · reader', 'Integrated · process']);
+      assert.deepEqual(run.history.map(h => h.results[0].code), [1, 0]);
+      const entries = readFileSync(ledger, 'utf8').trim().split('\n').map(JSON.parse);
+      const ends = entries.filter(entry => entry.event === 'end');
+      assert.equal(ends[1].file, last);
+      const writes = entries.filter(e => e.provider && !e.readOnly);
+      const sessions = run.sessions.filter(s => s.role === 'implement');
+      assert.equal(writes.length, 4);
+      assert.equal(run.sessions.length, 7);
+      assert.notEqual(writes[0].cwd, writes[1].cwd);
+      assert.ok(writes.every(call => call.cwd !== cwd));
+      const processSessions = sessions.filter(s => s.workstream === 'process');
+      assert.equal(processSessions[0].id, processSessions[1].id);
+      for (const record of sessions) {
+        const usage = run.skillUsage.find(item => item.assignment === record.assignment);
+        const call = writes.find(call => call.session === record.id);
+        assert.deepEqual(call.guides, usage.skills);
+        const expected = { ui: ['composite-widget-keyboard-navigation'], process: ['child-process-io-pipelines'], reader: [] };
+        assert.deepEqual(usage.skills, expected[record.workstream]);
+      }
+    });
+  }
+});
+
+test('invalid caps and unsafe plans stop before a writer starts', async context => {
+  const { cwd, factoryDirectory, args, env } = scopedFixture(context);
+  for (const maxEngineers of [0, -1, 1.5, '2', NaN, null]) {
+    await assert.rejects(createRun({ cwd, factoryDirectory, objective: 'fixture', maxEngineers }), /positive safe integer/);
+  }
+  for (const value of ['nope', '1.0000000000000001', '9007199254740992', '0']) {
+    const badCli = spawnSync(process.execPath, [...args.slice(0, 4), value, ...args.slice(5)], { env, encoding: 'utf8' });
+    assert.equal(badCli.status, 1);
+    assert.match(badCli.stderr, /positive safe integer/);
+    assert.equal(existsSync(env.HIVE_TEST_LOG), false);
+  }
+  const largest = await createRun({ cwd, factoryDirectory, objective: 'fixture', checks: [], maxEngineers: Number.MAX_SAFE_INTEGER });
+  assert.equal(getRun(largest.id, factoryDirectory).maxEngineers, Number.MAX_SAFE_INTEGER);
+  for (const cap of ['nope', '1.0000000000000001', '0', '2']) {
+    const resume = spawnSync(process.execPath, [cli, 'resume', largest.id, '--max-engineers', cap,
+      '--data-dir', factoryDirectory, '--background'], { env, encoding: 'utf8' });
+    assert.equal(resume.status, 1);
+    assert.match(resume.stderr, /Resume uses the saved cap/);
+    assert.equal(existsSync(env.HIVE_TEST_LOG), false);
+    assert.equal(getRun(largest.id, factoryDirectory).status, 'queued');
+  }
+  const { parseStreams } = await import('../dist/workstreams.js');
+  const [a, b] = scopedPlan.workstreams;
+  for (const streams of [
+    [a, { ...b, ownedPaths: ['toolbar/item'] }], [a, { ...b, ownedPaths: ['TOOLBAR'] }],
+    [{ ...a, dependsOn: ['unknown'] }], [{ ...a, dependsOn: [b.id] }, { ...b, dependsOn: [a.id] }],
+    [{ ...a, ownedPaths: ['../escape'] }], [{ ...a, ownedPaths: ['/outside'] }],
+  ]) assert.throws(() => parseStreams(streams));
+  const escaped = spawnSync(process.execPath, args, { env: { ...env, HIVE_TEST_ESCAPE: '1' }, encoding: 'utf8' });
+  assert.ok(escaped.stdout, escaped.stderr + String(escaped.signal));
+  const run = JSON.parse(escaped.stdout);
+  assert.equal(run.status, 'blocked');
+  assert.match(run.explanation, /Out-of-scope/);
+  assert.deepEqual((await import('node:fs')).readdirSync(cwd), []);
+});
+
+test('stopping during implementation drains active writers, keeps queued work idle and releases the project lock', async context => {
+  const { env, args, cwd, factoryDirectory, objective, check } = scopedFixture(context);
+  const queued = await createRun({ cwd, objective, checks: [check], factoryDirectory, maxEngineers: 2 });
+  const resumeArgs = [cli, 'resume', queued.id, '--data-dir', factoryDirectory, '--json'];
+  const child = spawn(process.execPath, resumeArgs, { env: { ...env, HIVE_TEST_WAIT: '1' }, stdio: 'ignore' });
+  const ended = new Promise(resolve => child.once('exit', resolve));
+  context.after(() => child.kill());
+  let writers = [];
+  for (let n = 0; n < 200 && writers.length < 2; n++) {
+    await wait(20);
+    writers = (getRun(queued.id, factoryDirectory).sessions || []).filter(s => s.role === 'implement' && s.id);
+  }
+  assert.equal(writers.length, 2);
+  const competitor = spawnSync(process.execPath, args, { env, encoding: 'utf8' });
+  assert.match(competitor.stderr, /already using this project/);
+  execFileSync(process.execPath, [cli, 'stop', queued.id, '--data-dir', factoryDirectory], { env });
+  assert.equal(await ended, 130);
+  const stopped = getRun(queued.id, factoryDirectory);
+  assert.deepEqual(stopped.sessions.slice(1).map(s => s.status), ['interrupted', 'interrupted']);
+  for (const writer of writers) {
+    const pid = Number(writer.id.split('-').at(-1));
+    assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+  }
+  const resumed = JSON.parse(execFileSync(process.execPath, resumeArgs, { env, encoding: 'utf8' }));
+  assert.equal(resumed.status, 'completed');
+  assert.equal(resumed.attempts, 1);
+  for (const writer of writers) assert.equal(resumed.sessions.findLast(s => s.workstream === writer.workstream).id, writer.id);
+});
+
+test('resume replays prepared integration once across coordinator crashes and preserves conflicting edits', async context => {
+  for (const boundary of ['before', 'between', 'after', 'conflict']) {
+    await context.test(boundary, async sub => {
+      const { cwd, env, factoryDirectory, objective, check, ledger } = scopedFixture(sub);
+      const run = await createRun({ cwd, objective, factoryDirectory, checks: [check] });
+      const plan = structuredClone(scopedPlan);
+      plan.workstreams[0].ownedPaths.push('toolbar-more');
+      env.HIVE_TEST_PLAN = JSON.stringify(plan);
+      env.HIVE_TEST_SECOND = '1';
+      writeFileSync(join(cwd, 'toolbar'), 'previous bytes');
+      // Kill the process with no cleanup on either side of the coordinator's atomic replacement.
+      const inject = join(cwd, '..', 'crash.cjs');
+      writeFileSync(inject, `
+        const fs = require('node:fs');
+        const publish = fs.linkSync;
+        fs.linkSync = function(from, to) {
+          if (to === process.env.CRASH_PATH && process.env.CRASH_FIRST) process.kill(process.pid, 'SIGKILL');
+          publish(from, to);
+          if (to === process.env.CRASH_PATH) process.kill(process.pid, 'SIGKILL');
+        };
+        require('node:module').syncBuiltinESMExports();
+      `);
+      const args = [cli, 'resume', run.id, '--data-dir', factoryDirectory, '--json'];
+      const first = spawnSync(process.execPath, ['--require', inject, ...args], { env: {
+        ...env, CRASH_PATH: join(run.cwd, boundary === 'after' ? 'toolbar-more' : 'toolbar'), CRASH_FIRST: ['before', 'conflict'].includes(boundary) ? '1' : '',
+      } });
+      assert.equal(first.signal, 'SIGKILL');
+      const checkpoint = getRun(run.id, factoryDirectory);
+      assert.ok(checkpoint.round.ui && !checkpoint.round.ui.integrated);
+      const legacyScratch = '.agent-hive-' + checkpoint.round.ui.stagingId;
+      writeFileSync(join(cwd, legacyScratch), 'user scratch file');
+      if (boundary === 'conflict') writeFileSync(join(cwd, 'toolbar'), 'user edit');
+      const second = spawnSync(process.execPath, args, { env, encoding: 'utf8' });
+      const resumed = JSON.parse(second.stdout);
+      assert.equal(readFileSync(join(cwd, legacyScratch), 'utf8'), 'user scratch file');
+      if (boundary === 'conflict') {
+        assert.equal(resumed.status, 'blocked');
+        assert.match(resumed.explanation, /Integration conflict/);
+        assert.equal(readFileSync(join(cwd, 'toolbar'), 'utf8'), 'user edit');
+      } else {
+        assert.equal(resumed.status, 'completed', resumed.explanation);
+        assert.equal(resumed.attempts, 1);
+        assert.equal(resumed.events.filter(e => e.message === 'Integrated · ui').length, 1);
+        assert.deepEqual((await import('node:fs')).readdirSync(cwd).sort(), [legacyScratch, 'consumer', 'pipeline', 'toolbar', 'toolbar-more']);
+      }
+      const calls = readFileSync(ledger, 'utf8').trim().split('\n').map(JSON.parse);
+      assert.equal(calls.filter(e => e.file === 'toolbar' && e.event === 'start').length, 1);
+    });
+  }
+});
+
+test('provider exits after abrupt coordinator death before its workspace is reused', async context => {
+  const { env, cwd, factoryDirectory, objective, check } = scopedFixture(context);
+  const run = await createRun({ cwd, factoryDirectory, objective, checks: [check], maxEngineers: 1 });
+  const args = [cli, 'resume', run.id, '--data-dir', factoryDirectory, '--json'];
+  const coordinator = spawn(process.execPath, args, { env: { ...env, HIVE_TEST_WAIT: '1' }, stdio: 'ignore' });
+  const exited = new Promise(resolve => coordinator.once('exit', resolve));
+  context.after(() => coordinator.kill());
+  let writer;
+  for (let n = 0; n < 200 && !writer; n++) {
+    await wait(20);
+    writer = getRun(run.id, factoryDirectory).sessions?.find(s => s.role === 'implement' && s.id);
+  }
+  assert.ok(writer);
+  coordinator.kill('SIGKILL');
+  await exited;
+  const pid = Number(writer.id.split('-').at(-1));
+  for (let n = 0; n < 200; n++) {
+    try { process.kill(pid, 0); } catch { break; }
+    await wait(10);
+  }
+  assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+  const resumed = JSON.parse(execFileSync(process.execPath, args, { env, encoding: 'utf8' }));
+  assert.equal(resumed.status, 'completed');
+  assert.deepEqual(resumed.roster, [1]);
+  assert.equal(resumed.sessions.findLast(s => s.workstream === writer.workstream).id, writer.id);
+});
+
+test('scoped admission preserves unsupported layouts on first launch and resume', async context => {
+  for (const layout of ['staged', 'nested', 'symlink']) {
+    await context.test(layout, async sub => {
+      const { cwd, env, args, factoryDirectory, ledger } = scopedFixture(sub);
+      const personal = join(cwd, 'personal');
+      const outside = join(cwd, '..', 'outside');
+      const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' });
+      git('init', '--quiet');
+      writeFileSync(personal, 'original');
+      git('add', 'personal');
+      git('-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgSign=false',
+        '-c', 'core.hooksPath=/dev/null', 'commit', '--quiet', '-m', 'Initial');
+      if (layout === 'staged') {
+        writeFileSync(personal, 'staged bytes');
+        git('add', 'personal');
+      }
+      writeFileSync(personal, 'dirty bytes');
+      if (layout === 'nested') {
+        mkdirSync(join(cwd, 'nested'));
+        args[args.indexOf('--cwd') + 1] = join(cwd, 'nested');
+      }
+      if (layout === 'symlink') {
+        writeFileSync(outside, 'outside bytes');
+        symlinkSync(outside, join(cwd, 'notes'));
+      }
+      env.HIVE_TEST_UNOWNED = { staged: 'personal', nested: '../personal', symlink: 'notes' }[layout];
+      let command = args;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const result = spawnSync(process.execPath, command, { env, encoding: 'utf8' });
+        assert.equal(result.status, 1, result.stderr);
+        assert.ok(result.stdout, result.stderr);
+        const run = JSON.parse(result.stdout);
+        assert.equal(run.status, 'blocked');
+        assert.match(run.serialReason, { staged: /staged work/, nested: /above/, symlink: /symlink/ }[layout]);
+        assert.ok(run.explanation.includes(run.serialReason));
+        assert.ok(run.sessions.every(s => s.role !== 'implement'));
+        assert.ok(readFileSync(ledger, 'utf8').trim().split('\n').map(JSON.parse).every(call => call.readOnly));
+        assert.equal(readFileSync(personal, 'utf8'), 'dirty bytes');
+        assert.equal(git('show', ':personal'), layout === 'staged' ? 'staged bytes' : 'original');
+        if (layout === 'symlink') {
+          assert.equal(readlinkSync(join(cwd, 'notes')), outside);
+          assert.equal(readFileSync(outside, 'utf8'), 'outside bytes');
+        }
+        command = [cli, 'resume', run.id, '--data-dir', factoryDirectory, '--json'];
+      }
+      if (layout === 'staged') {
+        git('reset', '--quiet', 'HEAD', '--', 'personal');
+        const result = spawnSync(process.execPath, command, { env, encoding: 'utf8' });
+        assert.match(JSON.parse(result.stdout).explanation, /Out-of-scope change: personal/);
+        assert.equal(readFileSync(personal, 'utf8'), 'dirty bytes');
+        assert.equal(existsSync(join(cwd, 'toolbar')), false);
+      }
+    });
+  }
+});
+
+test('staging after planning blocks the next scoped writer', async context => {
+  const { cwd, env, factoryDirectory, objective, ledger } = scopedFixture(context);
+  const run = await createRun({ cwd, factoryDirectory, objective, checks: [] });
+  run.plan = scopedPlan;
+  run.stage = 'implement';
+  writeFileSync(join(factoryDirectory, run.id + '.json'), JSON.stringify(run));
+  execFileSync('git', ['init', '--quiet'], { cwd });
+  writeFileSync(join(cwd, 'personal'), 'user edit');
+  execFileSync('git', ['add', 'personal'], { cwd });
+  const result = spawnSync(process.execPath, [cli, 'resume', run.id, '--data-dir', factoryDirectory, '--json'], { env, encoding: 'utf8' });
+  assert.ok(result.stdout, result.stderr);
+  assert.match(JSON.parse(result.stdout).explanation, /staged work/);
+  assert.equal(existsSync(ledger), false);
+});
+
+test('a relative link re-entering the live project cannot admit a scoped writer', context => {
+  const { cwd, env, args, ledger } = scopedFixture(context);
+  args[args.indexOf('--data-dir') + 1] = join(cwd, '..');
+  writeFileSync(join(cwd, 'personal'), 'dirty bytes');
+  symlinkSync('../repo/personal', join(cwd, 'notes'));
+  env.HIVE_TEST_UNOWNED = 'notes';
+  const result = spawnSync(process.execPath, args, { env, encoding: 'utf8' });
+  const run = JSON.parse(result.stdout);
+  assert.equal(run.status, 'blocked');
+  assert.match(run.serialReason, /preserve workspace symlink/);
+  assert.ok(readFileSync(ledger, 'utf8').trim().split('\n').map(JSON.parse).every(call => call.readOnly));
+  assert.equal(readFileSync(join(cwd, 'personal'), 'utf8'), 'dirty bytes');
+});
+
+test('a failed scoped review needs responsible owners before any repair launches', async context => {
+  for (const repairIds of [null, [], ['process', 'unknown']]) {
+    await context.test(repairIds === null ? 'missing owners' : JSON.stringify(repairIds), sub => {
+      const { env, args, factoryDirectory } = scopedFixture(sub);
+      const run = spawnSync(process.execPath, args, {
+        encoding: 'utf8', env: { ...env, HIVE_TEST_REPAIR: '1', HIVE_TEST_REPAIR_IDS: JSON.stringify(repairIds) },
+      });
+      const blocked = JSON.parse(run.stdout);
+      assert.equal(blocked.status, 'blocked');
+      assert.equal(blocked.stage, 'review');
+      assert.match(blocked.explanation, /responsible workstream IDs/);
+      const writes = state => state.sessions.filter(s => s.role === 'implement');
+      assert.equal(writes(blocked).length, 3);
+      // Replay the former implementation-stage checkpoint with no safe routing.
+      blocked.stage = 'implement';
+      writeFileSync(join(factoryDirectory, blocked.id + '.json'), JSON.stringify(blocked));
+      const resumed = JSON.parse(execFileSync(process.execPath,
+        [cli, 'resume', blocked.id, '--data-dir', factoryDirectory, '--json'],
+        { env: { ...env, HIVE_TEST_REPAIR: '1' }, encoding: 'utf8' }));
+      assert.equal(resumed.status, 'completed');
+      assert.deepEqual(writes(resumed).slice(3).map(s => [s.workstream, s.id]),
+        [['process', writes(blocked).find(s => s.workstream === 'process').id]]);
+      assert.ok(resumed.events.some(e => e.message === 'Rechecking the working tree after resume'));
+    });
+  }
 });

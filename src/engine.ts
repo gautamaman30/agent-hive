@@ -1,13 +1,15 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { availableParallelism, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { callerProvider } from './provider.js';
-import { chooseSkills, skillDirectory, skillInstructions } from './skills.js';
+import { chooseSkills, workerSkills, skillDirectory, skillInstructions } from './skills.js';
 import { askAgent } from './agent.js';
 import { runCommand } from './process.js';
-import { getRun, lockProject, saveRun, stopRequestPath } from './store.js';
-import type { Command, Run, RunOptions, SessionStatus, Stage, WorkerSession } from './types.js';
+import { getRun, lockProject, runDirectory, saveRun, stopRequestPath } from './store.js';
+import type { Command, Run, RunOptions, SessionStatus, Stage, WorkerSession, Workstream } from './types.js';
+
+import { collectChanges, integrate, parseStreams, prepareWorkspace, removeWorkspace } from './workstreams.js';
 
 const git: Command = ['git', '--no-optional-locks'];
 const MAX_SESSIONS = 200;
@@ -27,6 +29,14 @@ function stringList(value: unknown, label: string, allowEmpty = false): string[]
     throw new Error(`Invalid ${label} returned by agent`);
   }
   return [...new Set(value.map(item => item.trim()))];
+}
+
+function repairOwners(streams: Workstream[], requested: unknown): string[] | undefined {
+  if (streams.length === 1) return [streams[0].id];
+  if (!Array.isArray(requested) || !requested.length) return;
+  const ids = new Set(requested);
+  const owners = streams.filter(stream => ids.has(stream.id)).map(stream => stream.id);
+  if (owners.length === ids.size) return owners;
 }
 
 async function projectState(cwd: string, signal?: AbortSignal): Promise<string> {
@@ -69,13 +79,15 @@ export async function createRun(options: RunOptions): Promise<Run> {
   if (provider !== 'codex' && provider !== 'claude') throw new Error('Provider must be codex or claude');
   const maxAttempts = options.maxAttempts ?? 3;
   if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 10) throw new Error('Attempts must be between 1 and 10');
+  const maxEngineers = options.maxEngineers === undefined ? 5 : options.maxEngineers;
+  if (!Number.isSafeInteger(maxEngineers) || maxEngineers < 1) throw new Error('maxEngineers must be a positive safe integer');
   const checks = options.checks ?? await defaultChecks(cwd);
   if (!Array.isArray(checks) || checks.some(command => !Array.isArray(command) ||
     command.some(argument => typeof argument !== 'string') || !command[0]?.trim())) {
     throw new Error('Checks must be argument arrays, for example ["npm","test"]');
   }
   const run: Run = {
-    id: randomUUID(), cwd, provider, maxAttempts, checks, discoverChecks: options.checks === undefined, objective: options.objective.trim(),
+    id: randomUUID(), cwd, provider, maxAttempts, maxEngineers, checks, discoverChecks: options.checks === undefined, objective: options.objective.trim(),
     stage: 'plan', status: 'queued', attempts: 0, baseline: await projectState(cwd),
     results: [], events: [], updatedAt: '',
   };
@@ -96,9 +108,10 @@ export async function executeRun(id: string, options: {
   const root = await runCommand([...git, 'rev-parse', '--show-toplevel'], { cwd: initial.cwd, timeoutMs: 30_000 });
   const project = root.code ? initial.cwd : realpathSync(root.output.trim());
   const key = createHash('sha256').update(project).digest('hex');
+  const projectLock = join(lockDirectory, `${key}.sqlite`);
   let release;
   try {
-    release = await lockProject(join(lockDirectory, `${key}.sqlite`));
+    release = await lockProject(projectLock);
   } catch (error) {
     const run = getRun(id, factoryDirectory);
     if (run.status === 'queued') {
@@ -114,7 +127,8 @@ export async function executeRun(id: string, options: {
     const run = getRun(id, factoryDirectory);
     if (run.status === 'completed') return run;
     const stop = new AbortController();
-    const signal = options.signal ? AbortSignal.any([options.signal, stop.signal]) : stop.signal;
+    const failed = new AbortController();
+    const signal = AbortSignal.any([stop.signal, failed.signal, ...(options.signal ? [options.signal] : [])]);
     // A queued request targets the first execution. A resume gets a fresh ID.
     run.executionId = run.status === 'queued' ? id : randomUUID();
     const requestPath = stopRequestPath(id, run.executionId, factoryDirectory);
@@ -128,30 +142,55 @@ export async function executeRun(id: string, options: {
     }
     const save = (event?: string) => saveRun(run, factoryDirectory, event);
     const stage = (next: Stage, event: string) => { run.stage = next; save(event); };
+    // Older checkpoints could enter a repair with no validated owner list.
+    const streams = run.plan?.workstreams ?? [];
+    if (run.stage === 'implement' && run.attempts > 0 && streams.length) {
+      run.repairStreams = repairOwners(streams, run.repairStreams);
+      if (!run.repairStreams) run.stage = 'verify';
+    }
     if (run.stage === 'verify' || run.stage === 'review') {
       run.results = [];
       delete run.review;
       stage('verify', 'Rechecking the working tree after resume');
     }
-    function ask(role: 'plan' | 'specialist' | 'implement' | 'review', instructions: string, assignment?: string) {
-      const worker = role === 'implement' ? run : { ...run, session: undefined, readOnly: true };
-      const requested = assignment ? run.plan?.specialistSkills?.[assignment] : run.plan?.skills;
-      const skills = chooseSkills(assignment ?? run.objective, requested);
+    const data = realpathSync(runDirectory(factoryDirectory));
+    const active = new Set<number>();
+    const checkAdmission = () => { checkStop(); signal.throwIfAborted(); };
+    const planContext = () => JSON.stringify({ steps: run.plan?.steps, criteria: run.plan?.criteria });
+    async function ask(role: WorkerSession['role'], instructions: string, assignment?: string, stream?: Workstream) {
+      checkAdmission();
+      const roster = run.roster ??= [];
+      let engineer = stream?.engineer;
+      if (!engineer || active.has(engineer)) engineer = roster.find(id => !active.has(id));
+      if (!engineer) {
+        if (roster.length >= run.maxEngineers) throw new Error('Engineer limit reached');
+        engineer = roster.length + 1;
+        roster.push(engineer);
+      }
+      active.add(engineer);
+      if (stream) stream.engineer = engineer;
+      const worker = { ...run, cwd: stream?.workspace ?? run.cwd, readOnly: role !== 'implement',
+        session: role === 'implement' ? (stream ? stream.session : run.session) : undefined };
+      const hints = role === 'specialist' && assignment ? run.plan?.specialistSkills?.[assignment] : run.plan?.skills;
+      const context = role === 'review' ? run.plan?.criteria : role === 'implement' && !assignment ? run.plan?.steps : [];
+      const skills = workerSkills([run.objective, ...(context ?? [])].join(' '), role, assignment, hints);
       const usage = run.skillUsage ??= [];
-      const entry = { role, assignment, skills: skills.map(skill => skill.id) };
-      const index = usage.findIndex(item => item.role === role && item.assignment === assignment);
+      const entry = { role, assignment, workstream: stream?.id, skills: skills.map(skill => skill.id) };
+      const index = usage.findIndex(item => item.role === role && item.assignment === assignment && item.workstream === stream?.id);
       if (index === -1) usage.push(entry);
       else usage[index] = entry;
-      save();
       const prompt = [`Objective: ${run.objective}`, skill(role), instructions, skillInstructions(skills)].filter(Boolean).join('\n\n');
-      // Keep a reference to this launch's entry: up to four specialists update their own entries concurrently.
       const record: WorkerSession = {
-        role, ...(assignment === undefined ? {} : { assignment }), provider: run.provider,
+        role, engineer, ...(stream ? { workstream: stream.id } : {}), ...(assignment === undefined ? {} : { assignment }), provider: run.provider,
         ...(worker.session ? { id: worker.session } : {}), model: 'unknown', startedAt: new Date().toISOString(), status: 'running',
       };
       const sessions = run.sessions ??= [];
       sessions.push(record);
-      if (sessions.length > MAX_SESSIONS) sessions.splice(0, sessions.length - MAX_SESSIONS);
+      while (sessions.length > MAX_SESSIONS) {
+        const oldest = sessions.findIndex(session => session.status !== 'running');
+        if (oldest < 0) break;
+        sessions.splice(oldest, 1);
+      }
       save();
       const finish = (status: SessionStatus, error?: unknown) => {
         record.status = status;
@@ -160,17 +199,23 @@ export async function executeRun(id: string, options: {
         save();
       };
       return askAgent(worker, prompt, {
-        session(id) { worker.session = id; if (worker === run) save(); },
+        session(id) {
+          worker.session = id;
+          if (role === 'implement') {
+            if (stream) stream.session = id;
+            else run.session = id;
+          }
+        },
         event: save,
         report(update) { Object.assign(record, update); save(); },
-      }, signal).then(answer => {
+      }, signal, projectLock, !!stream).then(answer => {
         finish('completed');
         return answer;
       }, error => {
         if (signal?.aborted) finish('interrupted');
         else finish('failed', error);
         throw error;
-      });
+      }).finally(() => active.delete(engineer));
     }
     run.status = 'running';
     run.workerPid = process.pid;
@@ -185,35 +230,89 @@ export async function executeRun(id: string, options: {
         signal?.throwIfAborted();
         switch (run.stage) {
           case 'plan': {
-            const answer = parseObject(await ask('plan', `Available engineering skills by domain:\n${skillDirectory}`));
+            const answer = parseObject(await ask('plan', `Team cap: ${run.maxEngineers} engineers across roles.\nAvailable engineering skills by domain:\n${skillDirectory}`));
             run.plan = { steps: stringList(answer.steps, 'steps'), criteria: stringList(answer.criteria, 'criteria') };
             run.assignments = stringList(answer.assignments, 'assignments', true);
-            run.plan.skills = chooseSkills(run.objective, answer.skills).map(skill => skill.id);
+            run.plan.workstreams = parseStreams(answer.workstreams);
+            run.plan.skills = chooseSkills('', answer.skills).map(skill => skill.id);
             const choices = answer.specialistSkills;
             run.plan.specialistSkills = Object.fromEntries(run.assignments.map(task => {
               const ids = choices && typeof choices === 'object' ? (choices as Record<string, unknown>)[task] : [];
-              return [task, chooseSkills(task, ids).map(skill => skill.id)];
+              return [task, chooseSkills('', ids).map(skill => skill.id)];
             }));
-            stage('implement', `Plan ready · ${run.assignments.length + 1} engineering workers`);
+            stage('implement', `Plan ready · ${run.plan.workstreams.length || 1} implementation workstream(s)`);
             break;
           }
           case 'implement': {
+            const streams = run.plan?.workstreams ?? [];
+            // Saved plans need the same validation as new plans. Keep their session and receipt references.
+            parseStreams(streams);
             const findings = run.specialistFindings ??= [];
             const pending = (run.assignments ?? []).filter(task => !findings.some(item => item.assignment === task));
-            async function work() {
-              for (let assignment = pending.shift(); assignment; assignment = pending.shift()) {
-                signal?.throwIfAborted();
-                save(`Specialist started · ${assignment}`);
-                const result = await ask('specialist', `Assignment: ${assignment}\nPlan: ${JSON.stringify(run.plan)}`, assignment);
+            // Batches join every admitted child before another launch or lock release.
+            async function batch<T>(items: T[], work: (item: T) => Promise<void>) {
+              const outcomes = await Promise.allSettled(items.map(async item => {
+                try { await work(item); }
+                catch (error) { failed.abort(error); throw error; }
+              }));
+              for (const result of outcomes) if (result.status === 'rejected') throw result.reason;
+              checkAdmission();
+            }
+            while (pending.length) {
+              await batch(pending.splice(0, run.maxEngineers), async assignment => {
+                const result = await ask('specialist', `Assignment: ${assignment}\nPlan: ${planContext()}`, assignment);
                 findings.push({ assignment, findings: result });
                 save(`Specialist finished · ${assignment}`);
-              }
+              });
             }
-            const pool = Array.from({ length: Math.min(4, availableParallelism(), pending.length) }, work);
-            const outcomes = await Promise.allSettled(pool);
-            const failure = outcomes.find(outcome => outcome.status === 'rejected');
-            if (failure?.status === 'rejected') throw failure.reason;
-            run.implementation = await ask('implement', `Plan: ${JSON.stringify(run.plan)}\nSpecialist findings: ${JSON.stringify(run.specialistFindings)}\nPrior checks: ${JSON.stringify(run.results.filter(result => result.code))}\nPrior review: ${JSON.stringify(run.review ?? null)}`);
+            const instructions = `Plan: ${planContext()}\nSpecialist findings: ${JSON.stringify(findings)}\nPrior checks: ${JSON.stringify(run.results.filter(result => result.code))}\nPrior review: ${JSON.stringify(run.review ?? null)}`;
+            if (!streams.length) {
+              // A direct writer may have changed files before its last checkpoint.
+              // Reconcile the live workspace in the original session before continuing.
+              const previous = run.sessions?.some(session => session.role === 'implement');
+              const reconcile = previous && !run.review
+                ? '\nInspect the current working tree first. Reconcile any partial work from the interrupted attempt and continue from the existing files.' : '';
+              run.implementation = await ask('implement', instructions + reconcile);
+            } else {
+              const selected = streams.filter(stream => !run.repairStreams || run.repairStreams.includes(stream.id));
+              const selectedIds = new Set(selected.map(stream => stream.id));
+              const round = run.round ??= {};
+              while (selected.some(stream => !round[stream.id]?.integrated)) {
+                checkAdmission();
+                const ready = selected.filter(stream => !round[stream.id]?.integrated &&
+                  stream.dependsOn.every(id => !selectedIds.has(id) || round[id]?.integrated)).slice(0, run.serialReason ? 1 : run.maxEngineers);
+                if (!ready.length) throw new Error('No workstream can proceed');
+                const writers = [];
+                for (const stream of ready) {
+                  if (round[stream.id]) continue;
+                  checkAdmission();
+                  try {
+                    const { workspace, baseline, hasGit } = await prepareWorkspace(run.cwd, project, data, run.id, signal, stream.workspace);
+                    stream.workspace = workspace;
+                    writers.push({ stream, baseline, hasGit });
+                  } catch (error) {
+                    signal.throwIfAborted();
+                    run.serialReason = (error as Error).message;
+                    throw new Error('Cannot prepare a scoped writer: ' + run.serialReason);
+                  }
+                }
+                await batch(writers, async ({ stream, baseline, hasGit }) => {
+                  const notes = await ask('implement', `${instructions}\nAssignment: ${stream.assignment}\nOwned paths: ${JSON.stringify(stream.ownedPaths)}`, stream.assignment, stream);
+                  round[stream.id] = { stagingId: randomUUID(), notes, changes: collectChanges(stream, baseline, hasGit) };
+                  save(`Prepared · ${stream.id}`);
+                });
+                for (const stream of ready) {
+                  checkAdmission();
+                  integrate(run.cwd, stream, round[stream.id], data, save);
+                  stream.notes = round[stream.id].notes;
+                  round[stream.id].integrated = true;
+                  save(`Integrated · ${stream.id}`);
+                }
+              }
+              run.implementation = streams.map(stream => stream.id + ': ' + stream.notes).join('\n');
+              delete run.round;
+              delete run.repairStreams;
+            }
             run.attempts++;
             run.results = [];
             delete run.review;
@@ -227,7 +326,7 @@ export async function executeRun(id: string, options: {
               save(`Running ${label}`);
               let result;
               try {
-                result = await runCommand(command, { cwd: run.cwd, signal, timeoutMs: 300_000 });
+                result = await runCommand(command, { cwd: run.cwd, signal, projectLock, timeoutMs: 300_000 });
               } catch (error) {
                 signal?.throwIfAborted();
                 result = { code: 1, output: (error as Error).message };
@@ -240,7 +339,8 @@ export async function executeRun(id: string, options: {
             break;
           case 'review': {
             const criteria = run.plan!.criteria;
-            const answer = parseObject(await ask('review', `Criteria in order: ${JSON.stringify(criteria)}\nChecks: ${JSON.stringify(run.results.map(({ command, code, output }) => ({ command, code, output: output.slice(-4000) })))}\nImplementation notes: ${run.implementation}`));
+            const answer = parseObject(await ask('review', `Criteria in order: ${JSON.stringify(criteria)}\nChecks: ${JSON.stringify(run.results.map(({ command, code, output }) => ({ command, code, output: output.slice(-4000) })))}\nWorkstream owners: ${JSON.stringify(run.plan?.workstreams?.map(({ id, ownedPaths }) => ({ id, ownedPaths })))}\nImplementation notes: ${run.implementation}`));
+            checkAdmission();
             if (typeof answer.summary !== 'string' || !Array.isArray(answer.evidence) || answer.evidence.length !== criteria.length ||
               answer.evidence.some(item => !item || typeof item.passed !== 'boolean' || typeof item.evidence !== 'string' || !item.evidence.trim())) {
               throw new Error('Reviewer did not return evidence for every acceptance criterion');
@@ -252,7 +352,16 @@ export async function executeRun(id: string, options: {
             run.components = Array.isArray(answer.components) ? answer.components
               .filter(item => item && typeof item.name === 'string' && typeof item.summary === 'string' && Array.isArray(item.files))
               .map(item => ({ name: item.name, summary: item.summary, files: item.files.filter((file: unknown) => typeof file === 'string') })) : [];
+            const streams = run.plan?.workstreams ?? [];
+            run.repairStreams = passed ? undefined : repairOwners(streams, answer.repairStreams);
+            if (!passed && streams.length && !run.repairStreams) {
+              throw new Error('Review must identify the responsible workstream IDs before a scoped repair can start');
+            }
             if (passed) {
+              for (const stream of run.plan?.workstreams ?? []) {
+                if (stream.workspace) removeWorkspace(run.cwd, data, run.id, stream.workspace);
+                delete stream.workspace;
+              }
               run.status = 'completed';
               save('Completed with evidence for all acceptance criteria');
             } else if (run.attempts < run.maxAttempts) {
@@ -267,7 +376,7 @@ export async function executeRun(id: string, options: {
         }
       }
     } catch (error) {
-      run.status = signal?.aborted ? 'interrupted' : 'blocked';
+      run.status = stop.signal.aborted || options.signal?.aborted ? 'interrupted' : 'blocked';
       run.explanation = (error as Error).message;
       save(run.explanation);
     }

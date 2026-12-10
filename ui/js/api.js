@@ -1,6 +1,9 @@
-export async function fetchJson(url) {
-  const response = await fetch(url, { headers: { Accept: 'application/json' } });
-  if (!response.ok) throw new Error(`Server responded ${response.status}`);
+export async function fetchJson(url, method = 'GET') {
+  const response = await fetch(url, { method, cache: 'no-store', headers: { Accept: 'application/json' } });
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    throw new Error(payload?.error ?? `Server responded ${response.status}`);
+  }
   return response.json();
 }
 

@@ -9,6 +9,7 @@ export interface RunOptions {
   provider?: Provider;
   checks?: Command[];
   maxAttempts?: number;
+  maxEngineers?: number;
   factoryDirectory?: string;
 }
 
@@ -32,6 +33,8 @@ export interface SessionUsage {
 /** One CLI launch made by a run's worker. */
 export interface WorkerSession {
   role: SessionRole;
+  engineer?: number;
+  workstream?: string;
   assignment?: string;
   provider: Provider;
   id?: string;
@@ -45,6 +48,24 @@ export interface WorkerSession {
   error?: string;
 }
 
+export interface Workstream {
+  id: string;
+  assignment: string;
+  ownedPaths: string[];
+  dependsOn: string[];
+  session?: string;
+  workspace?: string;
+  notes?: string;
+  engineer?: number;
+}
+
+export interface StreamResult {
+  stagingId: string;
+  notes: string;
+  changes: Array<{ path: string; before: string | null; after: string | null; transaction?: { name: string; identity: string } }>;
+  integrated?: boolean;
+}
+
 export interface Run {
   id: string;
   objective: string;
@@ -54,17 +75,22 @@ export interface Run {
   stage: Stage;
   attempts: number;
   maxAttempts: number;
+  maxEngineers: number;
+  roster?: number[];
+  round?: Record<string, StreamResult>;
+  repairStreams?: string[];
+  serialReason?: string;
   session?: string;
   /** Every CLI session launched for this run, oldest first. Absent on runs saved before 0.1.3. */
   sessions?: WorkerSession[];
   readOnly?: boolean;
   assignments?: string[];
-  skillUsage?: Array<{ role: string; assignment?: string; skills: string[] }>;
+  skillUsage?: Array<{ role: string; assignment?: string; workstream?: string; skills: string[] }>;
   specialistFindings?: Array<{ assignment: string; findings: string }>;
   workerPid?: number;
   executionId?: string;
   explanation?: string;
-  plan?: { steps: string[]; criteria: string[]; skills?: string[]; specialistSkills?: Record<string, string[]> };
+  plan?: { workstreams?: Workstream[]; steps: string[]; criteria: string[]; skills?: string[]; specialistSkills?: Record<string, string[]> };
   review?: { passed: boolean; summary: string; evidence: Array<{ criterion: string; passed: boolean; evidence: string }> };
   implementation?: string;
   components?: Array<{ name: string; summary: string; files: string[] }>;

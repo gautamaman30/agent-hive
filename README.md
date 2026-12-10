@@ -1,6 +1,6 @@
 # Agent Hive
 
-A software factory for Codex and Claude Code. Describe a feature, and a team of AI workers plans, builds, tests, and reviews it using 217 engineering skills.
+A software factory for Codex and Claude Code. Describe a feature, and a team of AI workers plans, builds, tests, and reviews it using 219 engineering skills.
 
 ![Bee workers moving a task through plan, build, test, and review in Agent Hive](https://raw.githubusercontent.com/gautamaman30/agent-hive/main/docs/agent-hive.gif)
 
@@ -53,6 +53,7 @@ MCP tools and client options
 | `get_status` | Check the current stage and recent events |
 | `get_result` | Read the outcome, checks, and review evidence |
 | `stop_run` | Request a stop and keep the checkpoint for resume |
+| `resume_run` | Continue an interrupted or blocked run by its existing ID |
 | `get_version` | Check the running MCP server version |
 
 - Agent Hive detects Codex and Claude Code and uses the matching workers. For other MCP clients, launch with `agent-hive mcp --agent codex` or `--agent claude`.
@@ -78,6 +79,8 @@ Run from the working tree you want to edit. Use `--agent claude` for Claude Code
 | List commands or check the version | `agent-hive --help` or `agent-hive --version` |
 
 After requesting a stop, check for `interrupted` before resuming. Press Ctrl+C to interrupt and save progress on a foreground run.
+
+The dashboard shows **Stop** for active runs and **Resume** for interrupted or blocked runs. **Run again** starts a new run with the saved objective, project, provider, and check settings. Reload the page or return to it to see the latest saved state.
 
 ### Other installation options
 
@@ -105,11 +108,15 @@ Pass an `AbortSignal` to `executeRun` to interrupt and save progress.
 ## How the factory works
 
 1. A planner sets acceptance criteria and decides where specialist input is needed.
-2. Up to four specialists investigate concurrently and save findings for resume.
-3. An implementation worker edits the project and revises the changes if checks or review fail.
+2. Specialists investigate concrete questions when needed. Simple work uses one engineer across successive roles.
+3. Independent scoped implementations use private working directories. The coordinator validates ownership and integrates changes in stable dependency order before checks and review.
 4. The run completes when checks pass and an independent reviewer verifies the criteria. Resuming verification reruns checks against the current files.
 
-The 217 skills cover algorithms, systems, application engineering, machine learning, and more. Each worker gets up to five relevant guides with procedures and verification steps. [Browse the skill index](skills/README.md)
+Set the team cap with CLI `run --max-engineers 2`, MCP `start_run` argument `"maxEngineers": 2`, or Node option `maxEngineers`. It defaults to 5 and must be a positive safe integer. Planning, design, investigation, implementation, and review share the same roster. Retries reuse engineer slots and the relevant implementation session. When several workstreams exist, a failed review must identify the responsible owners before another writer can start. Background workers and resume inherit the saved cap. The CLI rejects cap overrides on resume. Older runs default to 5.
+
+Scoped writers copy the current working files into private directories. Before admitting scoped writers, the coordinator checks that their private copies can preserve the starting layout. Staged Git changes, work started below the Git root, and external symlinks block admission. The run records the reason. Resume checks the layout again and can continue one private writer at a time once the layout is supported. Integration reserves private scratch directories on the destination filesystem, which must support hard links. When replacing a file, it briefly moves the original aside, checks its contents, and installs the new file only if the destination is still vacant. If another editor changes the file, integration stops and preserves the edit. Resume uses the saved receipt to finish an interrupted replacement.
+
+The 219 skills cover algorithms, systems, application engineering, machine learning, and more. Each worker gets up to five relevant guides with procedures and verification steps. [Browse the skill index](skills/README.md)
 
 The dashboard and MCP results show the skills selected. Run records include worker roles, providers, session IDs, models, timing, and status, plus token usage or cost when the provider reports them. Look for `sessions` in the dashboard, `agent-hive status`, `get_status`, or `get_result`.
 

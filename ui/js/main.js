@@ -22,6 +22,7 @@ import { VerdictCard } from './components/verdict.js';
 
 const view = document.getElementById('view');
 const banner = document.getElementById('banner');
+const actions = new Map();
 
 /* ---------- Regions ---------- */
 
@@ -46,9 +47,10 @@ function detailRegions(run) {
     startedAt: events[0]?.at ?? null,
     endedAt: run.status === 'running' ? null : events.at(-1)?.at ?? run.updatedAt ?? null,
     models: sessionModels(sessions),
+    action: actions.get(run.id),
   }, RunHeader)];
   if (run.explanation || run.status === 'blocked' || run.status === 'interrupted') {
-    top.push(region('callout', { status: run.status, explanation: run.explanation, id: run.id }, Callout));
+    top.push(region('callout', { status: run.status, explanation: run.explanation }, Callout));
   }
   top.push(region('summary', summaryData(run), SummaryRow), region('stepper', { status: run.status, stage: run.stage }, Stepper));
 
@@ -178,7 +180,9 @@ async function load() {
   }
   if (requestedId() !== requested) return; // selection changed mid-flight; the queued refresh handles it
   clearFailure();
-  const version = JSON.stringify(run);
+  const action = actions.get(run.id);
+  if (action && !action.pending && action.status !== run.status) actions.delete(run.id);
+  const version = JSON.stringify([run, actions.get(run.id)]);
   if (view.dataset.state === 'detail' && state.detail?.id === run.id && state.detail.version === version) {
     tickClocks();
     return;
@@ -202,9 +206,43 @@ async function refresh() {
 }
 
 initSidebar();
+view.addEventListener('click', async event => {
+  const button = event.target.closest('button[data-run-action]');
+  const id = button?.closest('[data-run-id]')?.dataset.runId;
+  if (!id || actions.get(id)?.pending) return;
+  const name = button.dataset.runAction;
+  const status = state.detail.status;
+  const controls = button.parentElement.querySelectorAll('button');
+  actions.set(id, { pending: true, status });
+  for (const control of controls) control.setAttribute('aria-disabled', 'true');
+  try {
+    const result = await fetchJson(`/api/runs/${encodeURIComponent(id)}/${name}`, 'POST');
+    if (name === 'restart') {
+      actions.delete(id);
+      if (state.selectedId === id && (!requestedId() || requestedId() === id)) {
+        location.hash = encodeURIComponent(result.id);
+      }
+      announce('New run queued');
+    } else {
+      const message = name === 'stop'
+        ? (result.stopRequested ? 'Stop requested.' : 'The run is already inactive.')
+        : (result.resumeRequested ? 'Resume requested.' : 'The run is already active or complete.');
+      actions.set(id, { status, message });
+      announce(message);
+    }
+  } catch (error) {
+    const message = error.message;
+    actions.set(id, { status, message });
+    announce(message);
+  } finally {
+    for (const control of controls) control.removeAttribute('aria-disabled');
+    refresh();
+  }
+});
 window.addEventListener('hashchange', () => {
   setDrawer(false);
   refresh();
 });
+window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
 refresh();
 setInterval(refresh, POLL_MS);

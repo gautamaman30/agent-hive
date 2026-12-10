@@ -21,6 +21,7 @@
   },
   "files": [
     "dist",
+    "runtime/windows-job.ps1",
     "skills",
     "ui",
     "README.md"

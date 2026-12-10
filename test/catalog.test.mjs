@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
-import { chooseSkills, skillDirectory, skillInstructions } from '../dist/skills.js';
+import { chooseSkills, workerSkills, skillDirectory, skillInstructions } from '../dist/skills.js';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 const catalog = JSON.parse(read('../skills/catalog.json'));
@@ -187,5 +187,18 @@ test('new guides rank first for their tasks and supply procedure and verificatio
       assert.deepEqual(chooseSkills(prompt, [], 1).map(skill => skill.id), [id], prompt);
       assert.deepEqual(chooseSkills(prompt, [related], 1).map(skill => skill.id), [related], prompt);
     }
+  }
+});
+
+test('worker suggestions require assignment evidence and cannot displace stronger matches', () => {
+  const ui = 'composite-widget-keyboard-navigation';
+  const io = 'child-process-io-pipelines';
+  const objective = 'Fix toolbar keyboard navigation and the child process I/O pipeline';
+  const hints = ['atomic-files', 'formal-invariants', ui, io, io, 'unknown', null];
+  for (const suggestions of [hints, hints.toReversed()]) {
+    const selected = assignment => workerSkills(objective, 'implement', assignment, suggestions).map(s => s.id);
+    assert.deepEqual(selected('Implement roving tabindex for the toolbar'), [ui]);
+    assert.deepEqual(selected('Drain stdout and stderr after closing child stdin'), [io]);
+    assert.deepEqual(selected('Correct the spelling of the release title'), []);
   }
 });

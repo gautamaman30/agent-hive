@@ -39,16 +39,32 @@ function normalize(text: string) {
   return ' ' + text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
 }
 
-export function chooseSkills(task: string, requested: unknown = [], limit = 5): EngineeringSkill[] {
+const phrases = [...catalog.values()].map(({ id, terms }) => ({
+  id, terms: [...new Set([id, ...terms].map(normalize))],
+}));
+
+function rank(task: string, context = '', hints: unknown = [], role = ''): string[] {
   const input = normalize(task);
-  const scored = [...catalog.values()].map(skill => {
-    const terms = new Set([skill.id, ...skill.terms].map(normalize));
-    const score = [...terms].reduce((sum, term) => input.includes(term) ? sum + term.trim().length : sum, 0);
-    return { skill, score };
-  });
-  const matched = scored.filter(item => item.score > 0)
-    .sort((a, b) => b.score - a.score || a.skill.id.localeCompare(b.skill.id))
-    .map(item => item.skill.id);
+  const objective = normalize(context);
+  const suggested = new Set(Array.isArray(hints) ? hints : []);
+  const score = (text: string, terms: string[]) =>
+    terms.reduce((sum, term) => sum + (text.includes(term) ? term.length - 2 : 0), 0);
+  return phrases.map(({ id, terms }) => ({
+    id, primary: score(input, terms), secondary: score(objective, terms),
+    affinity: Number(role === 'review' && /review|testing|verification/.test(id) ||
+      role === 'plan' && /design|planning|decomposition/.test(id)),
+  })).filter(item => item.primary > 0)
+    .sort((a, b) => b.primary - a.primary || b.secondary - a.secondary || b.affinity - a.affinity ||
+      Number(suggested.has(b.id)) - Number(suggested.has(a.id)) || a.id.localeCompare(b.id))
+    .map(item => item.id);
+}
+
+export function workerSkills(objective: string, role: string, assignment?: string, hints?: unknown) {
+  return rank(assignment || objective, objective, hints, role).slice(0, 5).map(loadSkill);
+}
+
+export function chooseSkills(task: string, requested: unknown = [], limit = 5): EngineeringSkill[] {
+  const matched = rank(task);
   const ids = [...new Set([...(Array.isArray(requested) ? requested : []), ...matched])];
   return ids.filter(id => catalog.has(id)).slice(0, limit).map(loadSkill);
 }

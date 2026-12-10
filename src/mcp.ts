@@ -1,5 +1,5 @@
 import { createInterface } from 'node:readline';
-import { startBackground } from './background.js';
+import { resumeBackground, startBackground } from './background.js';
 import { createRun } from './engine.js';
 import { clientProvider } from './provider.js';
 import type { Provider } from './types.js';
@@ -17,6 +17,7 @@ const tools = [
       properties: {
         objective: { type: 'string' }, cwd: { type: 'string' },
         provider: { type: 'string', enum: ['codex', 'claude'] },
+        maxEngineers: { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER, default: 5 },
         checks: { type: 'array', items: { type: 'array', minItems: 1, items: { type: 'string' } } },
       },
     },
@@ -32,11 +33,28 @@ const tools = [
     inputSchema: runIdSchema,
   },
   {
+    name: 'resume_run',
+    description: 'Continue a local run by ID from its saved checkpoint using its original provider and sessions.',
+    inputSchema: runIdSchema,
+  },
+  {
     name: 'get_version',
     description: 'Read the running Agent Hive server version.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
 ];
+
+// Node 22 supplies the source token to the reviver. Check its decimal scale
+// before a rounded fraction can pass createRun's safe-integer validation.
+function reviveArgument(key: string, value: unknown, context?: { source?: string }) {
+  if (key !== 'maxEngineers' || typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) return value;
+  if (!context?.source) return NaN;
+  const [mantissa, exponent = '0'] = context.source.toLowerCase().split('e');
+  const fraction = mantissa.split('.')[1] ?? '';
+  const digits = mantissa.replace('.', '');
+  const decimalPlaces = fraction.length - Number(exponent);
+  return decimalPlaces > 0 && /[1-9]/.test(digits.slice(-decimalPlaces)) ? NaN : value;
+}
 
 export async function serveMcp(directory?: string, cwd = process.cwd(), provider?: Provider): Promise<void> {
   let caller: Provider | undefined;
@@ -45,7 +63,7 @@ export async function serveMcp(directory?: string, cwd = process.cwd(), provider
     process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, ...payload }) + '\n');
   for await (const line of input) {
     let request;
-    try { request = JSON.parse(line); }
+    try { request = JSON.parse(line, reviveArgument); }
     catch { send(null, { error: { code: -32700, message: 'Parse error' } }); continue; }
     if (!request || request.jsonrpc !== '2.0' || typeof request.method !== 'string') {
       send(request?.id ?? null, { error: { code: -32600, message: 'Invalid request' } }); continue;
@@ -73,7 +91,7 @@ export async function serveMcp(directory?: string, cwd = process.cwd(), provider
             if (caller && args.provider && args.provider !== caller) throw new Error(`This run was invoked by ${caller}; select that provider for its workers.`);
             const run = await createRun({
               objective: args.objective, cwd: args.cwd ?? cwd, provider: caller ?? args.provider ?? provider,
-              checks: args.checks, factoryDirectory: directory,
+              maxEngineers: args.maxEngineers, checks: args.checks, factoryDirectory: directory,
             });
             await startBackground(run.id, directory);
             data = { id: run.id, status: run.status };
@@ -81,6 +99,8 @@ export async function serveMcp(directory?: string, cwd = process.cwd(), provider
             data = serverInfo;
           } else if (params?.name === 'stop_run') {
             data = stopRun(args.id ?? '', directory);
+          } else if (params?.name === 'resume_run') {
+            data = await resumeBackground(args.id ?? '', directory);
           } else if (params?.name === 'get_status' || params?.name === 'get_result') {
             const run = getRun(args.id ?? '', directory);
             const { id, status, stage, explanation, review, results, implementation, events } = run;

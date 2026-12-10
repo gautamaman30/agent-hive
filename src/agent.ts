@@ -1,3 +1,4 @@
+import { dirname } from 'node:path';
 import { runCommand } from './process.js';
 import type { Command, Run, SessionUsage, WorkerSession } from './types.js';
 
@@ -65,6 +66,8 @@ export async function askAgent(
   prompt: string,
   callbacks: { session: (id: string) => void; event: (message: string) => void; report?: (update: SessionReport) => void },
   signal?: AbortSignal,
+  projectLock?: string,
+  isolated = false,
 ): Promise<string> {
   const codex = run.provider === 'codex';
   const args: Command = codex
@@ -75,6 +78,12 @@ export async function askAgent(
   // This is a separate CLI session launched by an external application.
   delete env.CLAUDECODE;
   env.AGENT_HIVE_WORKER = '1';
+  if (isolated) {
+    delete env.GIT_DIR;
+    delete env.GIT_WORK_TREE;
+    delete env.GIT_INDEX_FILE;
+    env.GIT_CEILING_DIRECTORIES = dirname(run.cwd);
+  }
   let completed = false;
   let response = '';
   let outcome: string | undefined;
@@ -87,15 +96,16 @@ export async function askAgent(
   };
   const session = (id: unknown) => {
     // Reported even when it repeats run.session, so a resumed launch still records its id.
-    if (typeof id === 'string' && id && id.length <= 200) report({ id });
-    if (typeof id === 'string' && id !== run.session) callbacks.session(id);
+    if (typeof id !== 'string' || !id || id.length > 200) return;
+    if (id !== run.session) callbacks.session(id);
+    report({ id });
   };
   const model = (value: unknown) => {
     const name = validModel(value);
     if (name && !modelKnown) { modelKnown = true; report({ model: name }); }
   };
   const result = await runCommand(args, {
-    cwd: run.cwd, input: prompt, signal, env, limit: 8000, timeoutMs: 900_000,
+    cwd: run.cwd, input: prompt, signal, projectLock, env, limit: 8000, timeoutMs: 900_000,
     onLine(line) {
       let event;
       try { event = JSON.parse(line); } catch { return; }

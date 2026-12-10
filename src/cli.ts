@@ -8,7 +8,7 @@ import { getRun, listRuns, stopRun } from './store.js';
 import type { Command, Provider } from './types.js';
 import { serverInfo } from './version.js';
 
-const help = `agent-hive run "objective" [--agent codex|claude] [--cwd path] [--background]
+const help = `agent-hive run "objective" [--agent codex|claude] [--cwd path] [--max-engineers N] [--background]
 agent-hive resume <id> [--background]
 agent-hive stop <id>
 agent-hive status <id>
@@ -25,7 +25,7 @@ async function main() {
     allowPositionals: true,
     options: {
       agent: { type: 'string' }, cwd: { type: 'string' }, 'data-dir': { type: 'string' },
-      check: { type: 'string', multiple: true }, attempts: { type: 'string' },
+      check: { type: 'string', multiple: true }, attempts: { type: 'string' }, 'max-engineers': { type: 'string' },
       background: { type: 'boolean' }, json: { type: 'boolean' },
       port: { type: 'string' }, help: { type: 'boolean', short: 'h' },
       version: { type: 'boolean', short: 'v' },
@@ -50,9 +50,17 @@ async function main() {
   if (command === 'status') { console.log(JSON.stringify(getRun(args[0] ?? '', directory), null, 2)); return; }
   if (command === 'stop') { console.log(JSON.stringify(stopRun(args[0] ?? '', directory), null, 2)); return; }
   if (command !== 'run' && command !== 'resume') throw new Error(`Unknown command ${command}\n${help}`);
+  const cap = values['max-engineers'];
+  if (command === 'resume' && cap !== undefined) {
+    throw new Error('--max-engineers applies to run only. Resume uses the saved cap.');
+  }
+  if (cap !== undefined && !/^\d+$/.test(cap)) {
+    throw new Error('maxEngineers must be a positive safe integer');
+  }
   const run = command === 'run' ? await createRun({
     objective: args.join(' '), cwd: values.cwd, provider: values.agent as Provider | undefined,
     checks: values.check?.map(value => JSON.parse(value) as Command),
+    maxEngineers: cap === undefined ? undefined : Number(cap),
     maxAttempts: values.attempts === undefined ? undefined : Number(values.attempts),
     factoryDirectory: directory,
   }) : getRun(args[0] ?? '', directory);

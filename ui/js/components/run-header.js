@@ -7,7 +7,7 @@ function metaItem(label, content, className = '') {
   return item;
 }
 
-export function RunHeader({ title, objective, provider, cwd, status, startedAt, endedAt, models }) {
+export function RunHeader({ title, objective, provider, cwd, status, startedAt, endedAt, models, action }) {
   const header = element('header', undefined, 'run-header');
   const heading = element('h1', title);
   heading.id = 'run-title';
@@ -37,6 +37,21 @@ export function RunHeader({ title, objective, provider, cwd, status, startedAt, 
   items.forEach((item, index) => meta.append(...(index ? [glyph('·', 'sep'), item] : [item])));
   header.append(heading, meta);
 
+  const controls = element('div', undefined, 'run-actions');
+  const actions = status === 'running' || status === 'queued'
+    ? [['stop', 'Stop']]
+    : status === 'completed' ? [['restart', 'Run again']] : [['resume', 'Resume'], ['restart', 'Run again']];
+  for (const [name, label] of actions) {
+    const button = element('button', label, 'button');
+    button.type = 'button';
+    button.dataset.runAction = name;
+    button.dataset.focusKey = 'run-action-' + name;
+    if (action?.pending) button.setAttribute('aria-disabled', 'true');
+    controls.append(button);
+  }
+  if (action?.message) controls.append(element('span', action.message, 'run-action-message'));
+  header.append(controls);
+
   const full = String(objective ?? '').trim();
   if (full && full !== title) {
     const text = element('p', full, 'preserve');
@@ -48,17 +63,12 @@ export function RunHeader({ title, objective, provider, cwd, status, startedAt, 
   return header;
 }
 
-export function Callout({ status, explanation, id }) {
+export function Callout({ status, explanation }) {
   const tone = status === 'blocked' ? 'danger' : status === 'interrupted' ? 'warning' : 'info';
   const box = element('div', undefined, 'callout ' + tone);
   const text = element('div');
   const heading = { blocked: 'Run blocked', interrupted: 'Run interrupted' }[status] ?? 'Note';
   text.append(element('strong', heading), element('p', explanation || 'No explanation was recorded.', 'preserve'));
-  if (status === 'blocked' || status === 'interrupted') {
-    const hint = element('p', 'Resume with ');
-    hint.append(element('code', `agent-hive resume ${id}`));
-    text.append(hint);
-  }
   box.append(glyph('!', 'callout-icon'), text);
   return box;
 }

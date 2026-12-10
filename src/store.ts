@@ -15,6 +15,7 @@ export function runDirectory(directory?: string): string {
 export function getRun(id: string, directory?: string): Run {
   if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error('Invalid run ID');
   const run: Run = JSON.parse(readFileSync(join(runDirectory(directory), `${id}.json`), 'utf8'));
+  run.maxEngineers ??= 5;
   if (run.status === 'running' && run.workerPid && !isAlive(run.workerPid)) {
     run.status = 'interrupted';
     run.explanation = 'The previous worker stopped. Resume to continue from the last checkpoint.';
@@ -79,7 +80,7 @@ export async function lockProject(path: string): Promise<() => void> {
   const { DatabaseSync } = await import('node:sqlite');
   const database = new DatabaseSync(path);
   try {
-    database.exec('BEGIN IMMEDIATE');
+    database.exec('BEGIN EXCLUSIVE; COMMIT; BEGIN IMMEDIATE');
   } catch (error) {
     database.close();
     if ((error as { errcode?: number }).errcode === 5) throw new Error('A factory worker is already using this project');

@@ -172,6 +172,7 @@ Each skill has a procedure and verification guidance. Agent Hive loads the selec
 - [cpu profiling](systems/cpu-profiling/SKILL.md)
 - [accelerator kernels](systems/accelerator-kernels/SKILL.md)
 - [io scheduling](systems/io-scheduling/SKILL.md)
+- [child process io pipelines](systems/child-process-io-pipelines/SKILL.md)
 
 ## Verification
 
@@ -254,6 +255,7 @@ Each skill has a procedure and verification guidance. Agent Hive loads the selec
 - [IndexedDB migrations](frontend-and-mobile/indexeddb-migrations/SKILL.md)
 - [browser storage eviction](frontend-and-mobile/browser-storage-eviction/SKILL.md)
 - [native deep linking](frontend-and-mobile/native-deep-linking/SKILL.md)
+- [composite widget keyboard navigation](frontend-and-mobile/composite-widget-keyboard-navigation/SKILL.md)
 
 ## DevOps
 
