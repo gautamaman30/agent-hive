@@ -7,7 +7,9 @@ import { join, posix } from 'node:path';
 import { test } from 'node:test';
 import { dashboardAssets, dashboardHandler } from '../dist/dashboard.js';
 import { getRun, runTitle } from '../dist/index.js';
-import { runTitle as uiRunTitle, sessionModels, sessionTotals } from '../ui/js/format.js';
+import { roleName, runTitle as uiRunTitle, sessionModels, sessionTotals } from '../ui/js/format.js';
+
+const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
 
 function request(handle, url) {
   let result;
@@ -56,6 +58,9 @@ test('dashboard run list exposes card fields without leaking the full project pa
   assert.equal(detail.cwd, cwd);
   assert.equal(detail.events.length, 2);
   assert.equal(detail.sessions, undefined, 'runs saved before sessions existed load unchanged');
+  assert.equal(detail.messages, undefined);
+  assert.equal(detail.testing, undefined);
+  assert.equal(roleName('specialist'), 'Specialist');
 
   const page = request(handle, '/');
   assert.match(page.body, /Agent Hive/);
@@ -64,6 +69,79 @@ test('dashboard run list exposes card fields without leaking the full project pa
   assert.equal(page.headers['x-content-type-options'], 'nosniff');
   assert.doesNotMatch(page.body, /<style|style=|data:|<script>/);
   assert.match(page.body, /<script src="\/js\/main\.js" type="module"><\/script>/);
+});
+
+test('run views expose current roles, testing evidence, and scoped handoffs', context => {
+  const root = mkdtempSync(join(tmpdir(), 'agent-hive-dashboard-'));
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+  const id = '00000000-0000-4000-8000-000000000004';
+  const at = '2026-01-01T00:00:00.000Z';
+  const roles = {
+    plan: 'Planning Engineer', research: 'Research Engineer', design: 'Design Engineer',
+    implement: 'Implementation Engineer', testing: 'Testing Engineer', review: 'Review Engineer',
+  };
+  const sessions = Object.entries(roles).map(([role, roleName], index) => ({
+    role, roleName, engineer: index % 2 + 1, provider: 'codex', model: 'worker-model', status: 'completed',
+    startedAt: at, endedAt: at, id: 'private-provider-session', ...(role === 'implement' ? { workstream: 'api' } : {}),
+  }));
+  const messages = Array.from({ length: 11 }, (_, index) => ({
+    id: `message-${index}`, from: { engineer: 1, role: 'testing' },
+    to: { engineer: 2, role: 'implement', workstream: 'api' }, body: `Handoff body ${index}`,
+    createdAt: at, ...(index === 0 || index === 9 ? {} : { deliveredAt: at }),
+  }));
+  const testing = { attempt: 1, engineer: 1, question: 'Does the migration cover empty input?', findings: 'Empty input passes.', basis: 'saved fingerprint' };
+  const run = {
+    id, objective: 'Verify the migration', cwd: root, provider: 'codex', status: 'completed', stage: 'review',
+    attempts: 1, maxAttempts: 3, maxEngineers: 2, roster: [1, 2], leadEngineer: 1, checks: [], results: [], baseline: '',
+    updatedAt: at, events: [], sessions, testing, messages,
+  };
+  writeFileSync(join(root, `${id}.json`), JSON.stringify(run));
+  const handle = dashboardHandler(() => '127.0.0.1:4321', root);
+  const detail = JSON.parse(request(handle, `/api/runs/${id}`).body);
+  assert.deepEqual(detail.sessions.map(session => roleName(session.role)), Object.values(roles));
+  assert.deepEqual(detail.messages, messages);
+  assert.deepEqual(detail.testing, testing);
+  const list = JSON.parse(request(handle, '/api/runs').body)[0];
+  assert.equal(list.sessionCount, 6);
+  assert.equal(list.sessions, undefined);
+  assert.equal(list.messages, undefined);
+  assert.equal(list.testing, undefined);
+
+  const invoke = (args, input) => {
+    const env = { ...process.env, AGENT_HIVE_WORKER: '' };
+    const output = spawnSync(process.execPath, [cli, ...args, '--data-dir', root], { encoding: 'utf8', input, env });
+    assert.equal(output.status, 0, output.stderr);
+    return output;
+  };
+  assert.deepEqual(JSON.parse(invoke(['status', id]).stdout), run);
+  assert.deepEqual(JSON.parse(invoke(['list']).stdout), [{ id, objective: run.objective, status: run.status, stage: run.stage }]);
+  const json = invoke(['resume', id, '--json']);
+  assert.equal(json.stderr, '');
+  assert.deepEqual(JSON.parse(json.stdout), run);
+  const foreground = invoke(['resume', id]);
+  assert.match(foreground.stdout, /^completed · /);
+  assert.doesNotMatch(foreground.stdout, /Engineer|Handoff/);
+  for (const name of Object.values(roles)) assert.ok(foreground.stderr.includes(name));
+  assert.match(foreground.stderr, /Planning Engineer #1 \(lead\)/);
+  assert.match(foreground.stderr, /Handoff \(pending\).*Testing Engineer #1 → Implementation Engineer #2 .*Handoff body 9/);
+  assert.match(foreground.stderr, /Handoff \(delivered\).*Handoff body 10/);
+  assert.match(foreground.stderr, /Testing findings · "Empty input passes\."/);
+
+  const methods = ['get_status', 'get_result'];
+  const input = methods.map((name, idNumber) => JSON.stringify({
+    jsonrpc: '2.0', id: idNumber, method: 'tools/call', params: { name, arguments: { id } },
+  })).join('\n') + '\n';
+  const replies = invoke(['mcp'], input).stdout.trim().split('\n').map(line => JSON.parse(line).result.structuredContent);
+  const [status, result] = replies;
+  assert.deepEqual(status.sessions.map(session => [session.roleName, session.engineer, session.workstream]),
+    sessions.map(session => [session.roleName, session.engineer, session.workstream]));
+  assert.ok(status.sessions.every(session => !Object.hasOwn(session, 'id')));
+  assert.deepEqual(status.testing, { attempt: 1, engineer: 1, findingsRecorded: true });
+  assert.deepEqual(status.messages, messages.slice(-10).map(({ body, ...metadata }) => metadata));
+  assert.equal(status.pendingMessages, 2);
+  assert.deepEqual(result.sessions, sessions);
+  assert.deepEqual(result.messages, messages);
+  assert.equal(result.testing.findings, testing.findings);
 });
 
 test('dashboard serves only allowlisted UI modules and stylesheets with correct types', () => {

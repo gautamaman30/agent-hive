@@ -1,5 +1,5 @@
 import { durationNode, element, panel, reconcile, setText } from '../dom.js';
-import { formatCost, formatTokens, plural, providerLabel, ROLE_NAMES, SESSION_STATUS_LABELS, shortName } from '../format.js';
+import { formatCost, formatTokens, plural, providerLabel, roleName, SESSION_STATUS_LABELS, shortName } from '../format.js';
 
 const COLUMNS = ['Role', 'Agent', 'Model', 'Session', 'Duration', 'Tokens', 'Cost', 'Status'];
 const STATUS_CLASS = { running: 'running', completed: 'completed', failed: 'blocked', interrupted: 'interrupted' };
@@ -8,11 +8,11 @@ export function sessionsData(run) {
   return { sessions: run.sessions ?? [] };
 }
 
-// Keys follow identity, not position, so rows stay put when the engine trims old sessions.
+// Use launch metadata because a provider session ID can arrive late or be reused.
 function keyedRows(sessions) {
   const seen = new Map();
   return sessions.map(session => {
-    const base = `${session.startedAt}|${session.role}|${session.assignment ?? ''}`;
+    const base = JSON.stringify([session.startedAt, session.role, session.engineer, session.workstream, session.assignment]);
     const count = (seen.get(base) ?? 0) + 1;
     seen.set(base, count);
     return { key: `${base}#${count}`, session };
@@ -30,7 +30,13 @@ function SessionRow({ session }) {
   const row = element('tr', undefined, 'session-row ' + (STATUS_CLASS[session.status] ?? 'queued'));
   const role = element('th');
   role.scope = 'row';
-  role.append(element('span', ROLE_NAMES[session.role] ?? String(session.role ?? 'Worker'), 'session-role'));
+  role.append(element('span', roleName(session.role), 'session-role'));
+  const identity = [session.engineer == null ? '' : `Engineer #${session.engineer}`, session.workstream].filter(Boolean).join(' · ');
+  if (identity) {
+    const scope = element('span', identity, 'session-assignment');
+    scope.title = identity;
+    role.append(scope);
+  }
   if (session.assignment) {
     const assignment = element('span', shortName(session.assignment), 'session-assignment');
     assignment.title = session.assignment;

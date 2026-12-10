@@ -1,0 +1,1 @@
+Answer the assigned question with current primary sources. Verify the relevant version, date, or applicability against the repository. Cite direct source links and state any uncertainty and its impact on the implementation. Work in read-only mode and return JSON with concise "notes".

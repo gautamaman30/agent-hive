@@ -5,7 +5,7 @@ import { serveDashboard } from './dashboard.js';
 import { createRun, executeRun } from './engine.js';
 import { serveMcp } from './mcp.js';
 import { getRun, listRuns, stopRun } from './store.js';
-import type { Command, Provider } from './types.js';
+import { ENGINEER_ROLES, type Command, type EngineerAddress, type Provider, type Run } from './types.js';
 import { serverInfo } from './version.js';
 
 const help = `agent-hive run "objective" [--agent codex|claude] [--cwd path] [--max-engineers N] [--background]
@@ -18,7 +18,33 @@ agent-hive ui [--port 4321]
 agent-hive mcp [--cwd path] [--agent codex|claude]
 
 Pass --check '["npm","test"]' multiple times to choose verification commands.
+Pass --json to print the full foreground run record on stdout.
 Set AGENT_HIVE_HOME or use --data-dir to choose where runs are saved.`;
+
+function address({ engineer, role, workstream }: EngineerAddress) {
+  return `${role ? ENGINEER_ROLES[role] : 'Engineer'} #${engineer}${workstream ? ` (${JSON.stringify(workstream)})` : ''}`;
+}
+
+function printRunActivity(run: Run) {
+  const assignments = new Set<string>();
+  for (const { engineer, role, workstream } of run.sessions ?? []) {
+    const name = role === 'specialist' ? 'Specialist' : ENGINEER_ROLES[role];
+    const lead = role === 'plan' && engineer != null && engineer === run.leadEngineer ? ' (lead)' : '';
+    assignments.add(`${name}${engineer == null ? '' : ` #${engineer}`}${lead}${workstream ? ` (${JSON.stringify(workstream)})` : ''}`);
+  }
+  if (assignments.size) console.error(`Engineering team · ${[...assignments].join(', ')}`);
+  if (run.discoverChecks === true && (run.results.length || run.stage === 'review')) {
+    console.error(`Testing Engineer · ${run.checks.length} automatic project check(s)`);
+  }
+  if (run.testing) {
+    const { attempt, engineer, question, findings } = run.testing;
+    console.error(`${address({ engineer, role: 'testing' })} · Attempt ${attempt} · ${JSON.stringify(question)}`);
+    if (findings) console.error(`Testing findings · ${JSON.stringify(findings)}`);
+  }
+  for (const { from, to, body, deliveredAt } of run.messages ?? []) {
+    console.error(`Handoff (${deliveredAt ? 'delivered' : 'pending'}) · ${address(from)} → ${address(to)} · ${JSON.stringify(body)}`);
+  }
+}
 
 async function main() {
   const { values, positionals } = parseArgs({
@@ -83,6 +109,7 @@ async function main() {
   }, 1200);
   try {
     const result = await executeRun(run.id, { factoryDirectory: directory, signal: controller.signal });
+    if (!values.json) printRunActivity(result);
     console.log(values.json ? JSON.stringify(result, null, 2)
       : `${result.status} · ${result.explanation ?? result.review?.summary ?? result.id}`);
     if (result.status !== 'completed') process.exitCode = result.status === 'interrupted' ? 130 : 1;

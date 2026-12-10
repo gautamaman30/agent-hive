@@ -24,7 +24,9 @@ const tools = [
   },
   ...['get_status', 'get_result'].map(name => ({
     name,
-    description: name === 'get_status' ? 'Read the current stage and latest events.' : 'Read the outcome, checks, and acceptance evidence.',
+    description: name === 'get_status'
+      ? 'Read the current stage, recent events and handoffs, and engineer activity.'
+      : 'Read the outcome, checks, testing and review evidence, and engineer handoffs.',
     inputSchema: runIdSchema,
   })),
   {
@@ -103,15 +105,23 @@ export async function serveMcp(directory?: string, cwd = process.cwd(), provider
             data = await resumeBackground(args.id ?? '', directory);
           } else if (params?.name === 'get_status' || params?.name === 'get_result') {
             const run = getRun(args.id ?? '', directory);
-            const { id, status, stage, explanation, review, results, implementation, events } = run;
+            const { id, status, stage, explanation, review, results, implementation, events, messages, testing } = run;
             const sessions = run.sessions ?? [];
             data = params.name === 'get_status'
               ? {
                 id, status, stage, explanation, events: events.slice(-10),
-                sessions: sessions.map(({ role, assignment, provider, model, status, startedAt, endedAt, usage, costUsd }) =>
-                  ({ role, assignment, provider, model, status, startedAt, endedAt, usage, costUsd })),
+                sessions: sessions.map(({ role, roleName, engineer, workstream, assignment, provider, model, status, startedAt, endedAt, usage, costUsd }) =>
+                  ({ role, roleName, engineer, workstream, assignment, provider, model, status, startedAt, endedAt, usage, costUsd })),
+                ...(testing && { testing: { attempt: testing.attempt, engineer: testing.engineer, findingsRecorded: Boolean(testing.findings) } }),
+                ...(messages?.length ? {
+                  messages: messages.slice(-10).map(({ id, from, to, createdAt, deliveredAt }) => ({ id, from, to, createdAt, deliveredAt })),
+                  pendingMessages: messages.filter(message => !message.deliveredAt).length,
+                } : {}),
               }
-              : { id, status, stage, explanation, review, results, implementation, components: run.components, skills: run.skillUsage, sessions };
+              : {
+                id, status, stage, explanation, review, results, implementation, components: run.components, skills: run.skillUsage, sessions, messages,
+                testing: testing && { attempt: testing.attempt, engineer: testing.engineer, question: testing.question, findings: testing.findings },
+              };
           } else throw new Error('Unknown tool');
           result = { content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data };
         } catch (error) {

@@ -8,15 +8,16 @@ import {
 } from './dom.js';
 import { runTitle, sessionModels, statusLabel } from './format.js';
 import { POLL_MS, state, uiFor, withUi } from './state.js';
-import { AttemptsPanel, ChecksCard, updateChecksCard } from './components/checks.js';
+import { AttemptsPanel, ChecksCard, TestingPanel, updateChecksCard, updateTestingPanel } from './components/checks.js';
 import { BaselinePanel, ChangesPanel } from './components/diff.js';
+import { HandoffsPanel, updateHandoffsPanel } from './components/handoffs.js';
 import { Callout, RunHeader } from './components/run-header.js';
 import { SessionsPanel, sessionsData, updateSessionsPanel } from './components/sessions.js';
 import { initSidebar, renderSidebar, revealSelected, setDrawer, visibleRuns } from './components/sidebar.js';
 import { EmptyState, ErrorState, NotFoundState } from './components/states.js';
 import { SummaryRow, summaryData } from './components/stats.js';
 import { Stepper } from './components/stepper.js';
-import { PlanPanel, TeamPanel, teamData } from './components/team.js';
+import { PlanPanel, TeamPanel, teamData, updateTeamPanel } from './components/team.js';
 import { Timeline, updateTimeline } from './components/timeline.js';
 import { VerdictCard } from './components/verdict.js';
 
@@ -56,7 +57,9 @@ function detailRegions(run) {
 
   const body = [region('checks', {
     results: run.results ?? [], attempts: run.attempts ?? 0, verifying: run.status === 'running' && run.stage === 'verify',
+    automatic: run.discoverChecks === true,
   }, ChecksCard, updateChecksCard)];
+  if (run.testing) body.push(region('testing', run.testing, TestingPanel, updateTestingPanel));
   if (run.review || run.plan) {
     body.push(region('verdict', {
       review: run.review ?? null, criteria: run.plan?.criteria ?? [],
@@ -64,12 +67,13 @@ function detailRegions(run) {
     }, VerdictCard));
   }
   body.push(region('sessions', sessionsData(run), SessionsPanel, updateSessionsPanel));
+  if (run.messages?.length) body.push(region('handoffs', run.messages, HandoffsPanel, updateHandoffsPanel));
   // Secondary detail: collapsed by default, opened state remembered per run.
   if (run.components?.length || run.changes || run.implementation) {
     body.push(region('changes', { components: run.components ?? [], changes: run.changes ?? '', implementation: run.implementation ?? '' }, ChangesPanel));
   }
   if (run.plan) body.push(region('plan', { steps: run.plan.steps ?? [], skills: run.plan.skills ?? [] }, PlanPanel));
-  if (run.plan || run.assignments?.length) body.push(region('team', teamData(run), TeamPanel));
+  if (sessions.length || run.plan || run.assignments?.length) body.push(region('team', teamData(run), TeamPanel, updateTeamPanel));
   const previous = (run.history ?? []).filter(attempt => attempt.attempt !== run.attempts);
   if (previous.length) body.push(region('attempts', { attempts: previous }, AttemptsPanel));
   if (run.baseline) body.push(region('baseline', { baseline: run.baseline }, BaselinePanel));

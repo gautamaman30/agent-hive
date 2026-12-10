@@ -26,9 +26,12 @@ export function checkList(results, prefix) {
   return list;
 }
 
-function checksSummary({ results }) {
+function checksSummary({ results, automatic, verifying }) {
   const failed = results.filter(result => !passed(result)).length;
-  return results.length ? `${results.length - failed} passed · ${failed} failed` : '';
+  return [
+    automatic && (verifying || results.length) && 'Testing Engineer',
+    results.length && `${results.length - failed} passed · ${failed} failed`,
+  ].filter(Boolean).join(' · ');
 }
 
 export function ChecksCard(data) {
@@ -53,6 +56,22 @@ export function updateChecksCard(card, data) {
   if (!list) { list = element('ol', undefined, 'check-list'); body.replaceChildren(list); }
   reconcileChecks(list, data.results, `a${data.attempts}:`);
   return card;
+}
+
+export function TestingPanel(testing) {
+  const question = element('p', '', 'testing-question preserve');
+  const findings = element('p', '', 'testing-findings preserve');
+  return updateTestingPanel(panel('panel:testing', 'Testing Engineer', '', [question, findings], true), testing);
+}
+
+export function updateTestingPanel(details, testing) {
+  const status = testing.findings ? 'Findings recorded' : 'Findings pending';
+  setText(details.querySelector('.panel-meta'), `Engineer #${testing.engineer} · Attempt ${testing.attempt} · ${status}`);
+  setText(details.querySelector('.testing-question'), testing.question);
+  const findings = details.querySelector('.testing-findings');
+  findings.hidden = !testing.findings;
+  setText(findings, testing.findings ?? '');
+  return details;
 }
 
 export function AttemptsPanel({ attempts }) {

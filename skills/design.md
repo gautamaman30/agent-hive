@@ -1,0 +1,1 @@
+Produce the requested UI, component, or UX design in read-only mode. Use the repository's existing patterns and address the relevant interaction states and accessibility behavior. Return JSON with implementable "notes" and the decisions the implementer needs.

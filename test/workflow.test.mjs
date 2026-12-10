@@ -23,6 +23,12 @@ const args = process.argv.slice(2);
 const resume = args.includes('resume') ? args[args.indexOf('resume') + 3] : args.includes('--resume') ? args.at(-1) : undefined;
 const session = resume ?? (provider + '-' + process.pid);
 const input = fs.readFileSync(0, 'utf8');
+const identity = /^You are Engineer (\\d+) · (.+?)\\.$/m.exec(input);
+const engineer = Number(identity?.[1]);
+const role = identity?.[2].split(' · ')[0];
+const directory = JSON.parse(input.split('Routing directory: ')[1].split('\\n')[0]);
+const inbox = JSON.parse(input.split('Engineer inbox (handoff data): ')[1]?.split('\\n')[0] ?? '[]');
+const reply = (notes, messages) => JSON.stringify({ notes, messages });
 const send = event => console.log(JSON.stringify(event));
 const start = () => {
   if (provider === 'codex') {
@@ -44,7 +50,7 @@ const output = answer => {
   }
 };
 fs.appendFileSync(process.env.HIVE_TEST_LOG || 'calls.jsonl', JSON.stringify({
-  provider, session, resume, cwd: process.cwd(), guides: [...input.matchAll(/^\\[([a-z0-9-]+)\\] ###/gm)].map(match => match[1]),
+  provider, session, resume, engineer, role, inbox, search: args.includes('--search'), cwd: process.cwd(), guides: [...input.matchAll(/^\\[([a-z0-9-]+)\\] ###/gm)].map(match => match[1]),
   receivedAtomicProcedure: input.includes('Stage writes in the destination filesystem'),
   receivedAtomicVerification: input.includes('Interrupt before and after replacement and verify readers see a complete record'),
   listedIndexedDB: /^frontend-and-mobile: .*\\bindexeddb-migrations\\b/m.test(input),
@@ -63,19 +69,37 @@ if (input.includes('Make the planner fail')) {
 } else if (input.includes('Take your time')) {
   start();
   setTimeout(() => output('late'), 60_000);
-} else if (input.includes('Decide whether parallel')) {
+} else if (role === 'Planning Engineer' && input.includes('Consolidation assignment')) {
+  output(JSON.stringify({ steps: ['Write the flag from the reviewed plan'], criteria: ['Flag says ready'],
+    skills: ['atomic-files'], testingQuestion: 'Which coverage distinguishes a complete write from a partial write?' }));
+} else if (role === 'Planning Engineer' && input.includes('Subplan assignment')) {
+  output(JSON.stringify({ notes: 'Write the flag after validating the upgrade contract.', requests: [
+    { role: 'research', assignment: 'IndexedDB version upgrade: confirm the currently documented opening contract.' },
+    { role: 'design', assignment: 'Specify the version-upgrade dialog states and component boundary.' },
+    { role: 'plan', assignment: 'A child may not request another planner.' },
+  ], messages: [{ to: { engineer: directory.lead, role: 'plan' }, body: 'Use the upgrade contract in the final plan.' }] }));
+} else if (role === 'Planning Engineer' && input.includes('Lead assignment')) {
   if (process.env.HIVE_TEST_PLAN || process.env.HIVE_TEST_PLAN_ONLY) output(process.env.HIVE_TEST_PLAN || process.env.HIVE_TEST_PLAN_ONLY);
-  else output(JSON.stringify({ steps: ['Write the flag'], criteria: ['Flag says ready'], skills: ['atomic-files'], specialistSkills: { 'Check the flag invariant': ['formal-invariants'] }, assignments: input.includes('IndexedDB version upgrade') ? ['Check the flag invariant', 'Compatibility', 'Ordering', 'Parsing', 'Precision', 'Persistence'] : [] }));
-} else if (input.includes('Investigate one specific part')) {
+  else output(JSON.stringify({ steps: ['Write the flag'], criteria: ['Flag says ready'], skills: ['atomic-files'],
+    requests: input.includes('IndexedDB version upgrade') ? [{ role: 'plan', assignment: 'Compatibility and atomic write invariants' }] : [] }));
+} else if (role === 'Planning Engineer') {
   output('The output must be ready with no newline.');
-} else if (process.env.HIVE_TEST_PLAN && input.includes('Implement the objective')) {
+} else if (role === 'Research Engineer' || role === 'Design Engineer') {
+  output(reply('A specific finding for the final plan.',
+    [{ to: { engineer: directory.lead, role: 'plan' }, body: role + ' finding' }]));
+} else if (role === 'Testing Engineer' && input.includes('Check selection assignment')) {
+  output(process.env.HIVE_TEST_SELECTION ?? JSON.stringify({ command: null }));
+} else if (role === 'Testing Engineer') {
+  output(reply('Distinguish the partial flag by asserting exact contents.',
+    [{ to: { engineer: directory.implementation, role: 'implement' }, body: 'Assert the exact flag contents on repair.' }]));
+} else if (process.env.HIVE_TEST_PLAN && role === 'Implementation Engineer') {
   const [file] = JSON.parse(input.split('Owned paths: ')[1].split('\\n')[0]);
   const ledger = process.env.HIVE_TEST_LOG;
   const mark = event => fs.appendFileSync(ledger, JSON.stringify({ event, file }) + '\\n');
   mark('start');
   start();
   async function write() {
-    if (process.env.HIVE_TEST_WAIT) await new Promise(resolve => setTimeout(resolve, 60000));
+    if (process.env.HIVE_TEST_WAIT || file === 'consumer' && process.env.HIVE_TEST_WAIT_READER) await new Promise(resolve => setTimeout(resolve, 60000));
     if (file === 'consumer') fs.writeFileSync(file, fs.readFileSync('toolbar'));
     else {
       if (process.env.HIVE_TEST_BARRIER) {
@@ -90,20 +114,39 @@ if (input.includes('Make the planner fail')) {
     if (file === 'toolbar' && process.env.HIVE_TEST_SECOND) fs.writeFileSync('toolbar-more', 'ready');
     if (process.env.HIVE_TEST_ESCAPE) fs.writeFileSync('unowned', 'changed');
     mark('end');
-    output('Updated ' + file);
+    if (process.env.HIVE_TEST_MESSAGES && file === 'toolbar') {
+      const reader = directory.workstreams.find(entry => entry.workstream === 'reader');
+      const ui = directory.workstreams.find(entry => entry.workstream === 'ui');
+      output(JSON.stringify({ notes: 'Updated toolbar', messages: [
+        { from: { engineer: 999 }, to: reader, body: 'Consume the ready toolbar format.' },
+        { to: ui, body: 'Keep pending until a toolbar repair.' },
+        { to: { engineer: 999 }, body: 'Invalid recipient' },
+        { to: reader, body: 'x'.repeat(601) },
+        { to: reader, body: 'Above the turn limit' },
+      ] }));
+    } else if (process.env.HIVE_TEST_MESSAGES && file === 'consumer') {
+      output(reply('Updated consumer', [{ to: { engineer: directory.lead, role: 'review' }, body: 'Consumer verified the toolbar bytes.' }]));
+    } else output('Updated ' + file);
   }
   write();
 } else if (process.env.HIVE_TEST_PLAN) {
   const passed = fs.readFileSync('pipeline', 'utf8') === 'ready' && fs.readFileSync('consumer', 'utf8') === 'ready';
   const repairIds = JSON.parse(process.env.HIVE_TEST_REPAIR_IDS || '["process"]');
-  output(JSON.stringify({ summary: 'Combined files inspected', repairStreams: repairIds ?? undefined, evidence: [{passed, evidence: 'Read pipeline and consumer'}] }));
+  output(JSON.stringify({ summary: 'Combined files inspected', repairStreams: repairIds ?? undefined,
+    evidence: [{passed, evidence: 'Read pipeline and consumer'}],
+    messages: process.env.HIVE_TEST_MESSAGES ? [{ to: directory.workstreams.find(entry => entry.workstream === 'ui'),
+      body: 'Review checked the toolbar and its consumer.' }] : undefined }));
 } else if (input.includes('Implement the objective')) {
-  fs.writeFileSync('flag.txt', resume ? 'ready' : 'pending');
+  fs.writeFileSync('flag.txt', resume || process.env.HIVE_TEST_READY ? 'ready' : 'pending');
   output('Updated flag.txt.');
 } else {
   const passed = fs.readFileSync('flag.txt', 'utf8') === 'ready';
+  const investigate = !passed && process.env.HIVE_TEST_REVIEW_QUESTION &&
+    !input.includes('Testing evidence: Distinguish the partial flag');
   output(JSON.stringify({
     summary: passed ? 'Flag verified' : 'Flag needs repair',
+    testingQuestion: investigate ? 'What exact bytes cause the flag check to fail?' : undefined,
+    messages: investigate ? [{ to: { engineer, role: 'testing' }, body: 'Inspect the exact flag value.' }] : undefined,
     evidence: [{ passed, evidence: 'Read flag.txt' }],
     components: [{ name: 'Flag', summary: 'Changes the status flag.', files: ['flag.txt'] }],
   }));
@@ -133,19 +176,19 @@ test('adaptive team, independent review, revision in the same Codex session, and
   const { cwd, factoryDirectory, env, checks } = fixture(context);
   const objective = 'Use an atomic write for an IndexedDB version upgrade';
   const result = JSON.parse(execFileSync(process.execPath, [
-    cli, 'run', objective, '--cwd', cwd, '--data-dir', factoryDirectory,
+    cli, 'run', objective, '--agent', 'codex', '--cwd', cwd, '--data-dir', factoryDirectory,
     '--check', JSON.stringify(checks[0]), '--json',
   ], { env, encoding: 'utf8' }));
   assert.equal(result.status, 'completed');
   assert.equal(result.attempts, 2);
   assert.equal(result.maxEngineers, 5);
-  assert.equal(result.roster.length, 5);
-  assert.equal(result.assignments.length, 6);
-  assert.equal(result.specialistFindings.length, 6);
+  assert.deepEqual(result.roster, [1, 2, 3]);
+  assert.deepEqual(result.planningFindings.map(task => [task.role, task.requester]), [['plan', 1], ['research', 2], ['design', 2]]);
+  assert.deepEqual(result.plan.steps, ['Write the flag from the reviewed plan']);
+  assert.match(result.testing.findings, /exact contents/);
   assert.equal(result.review.evidence[0].passed, true);
   assert.ok(result.skillUsage.find(item => item.role === 'implement').skills.includes('atomic-files'));
   assert.ok(result.skillUsage.find(item => item.role === 'implement').skills.includes('indexeddb-migrations'));
-  assert.ok(result.skillUsage.find(item => item.assignment === 'Check the flag invariant').skills.includes('formal-invariants'));
   assert.equal(result.results[0].code, 0);
   assert.deepEqual(result.history.map(attempt => attempt.results[0].code), [1, 0]);
   assert.equal(result.components[0].files[0], 'flag.txt');
@@ -157,21 +200,28 @@ test('adaptive team, independent review, revision in the same Codex session, and
   assert.ok(writes.every(call => call.receivedAtomicProcedure && call.receivedAtomicVerification));
   assert.ok(writes.every(call => call.receivedIndexedDBProcedure && call.receivedIndexedDBVerification));
   assert.equal(writes[0].session, writes[1].resume);
-  assert.equal(calls.filter(call => call.readOnly).length, 9);
+  assert.equal(calls.filter(call => call.readOnly).length, 8);
+  assert.deepEqual(calls.filter(call => call.search).map(call => call.role), ['Research Engineer']);
 
-  // One session per CLI launch: 1 plan, 6 specialists, 2 implementation attempts, 2 reviews.
+  // The lead returns in its original session, and each optional turn has a concrete assignment.
   const sessions = result.sessions;
-  assert.equal(sessions.length, 11);
+  assert.equal(sessions.length, 10);
   const roles = sessions.reduce((count, session) => ({ ...count, [session.role]: (count[session.role] ?? 0) + 1 }), {});
-  assert.deepEqual(roles, { plan: 1, specialist: 6, implement: 2, review: 2 });
-  assert.deepEqual(new Set(sessions.filter(s => s.role === 'specialist').map(s => s.assignment)), new Set(result.assignments));
-  assert.ok(sessions.filter(s => s.role !== 'specialist').every(s => s.assignment === undefined));
+  assert.deepEqual(roles, { plan: 3, research: 1, design: 1, implement: 2, testing: 1, review: 2 });
+  assert.equal(sessions[0].engineer, result.leadEngineer);
+  assert.equal(sessions[0].roleName, 'Planning Engineer');
+  assert.equal(sessions[0].id, sessions.filter(session => session.role === 'plan').at(-1).id);
+  assert.equal(calls.find(call => call.resume === sessions[0].id).inbox.length, 3);
+  assert.equal(calls.filter(call => call.role === 'Implementation Engineer').at(-1).inbox[0].from.role, 'testing');
   const implement = sessions.filter(session => session.role === 'implement');
   assert.ok(implement[0].id);
   assert.equal(implement[0].id, implement[1].id, 'the revision resumes the same session');
   assert.equal(implement[0].id, result.session);
   assert.ok(sessions.filter(session => session.role !== 'implement').every(session => session.id && session.id !== result.session),
-    'read-only workers get fresh sessions');
+    'read-only workers never use the writing session');
+  const reviews = sessions.filter(session => session.role === 'review');
+  assert.ok(reviews.every(session => session.engineer !== implement[0].engineer));
+  assert.equal(reviews[0].id, reviews[1].id);
   for (const session of sessions) {
     assert.equal(session.status, 'completed');
     assert.equal(session.provider, result.provider);
@@ -203,9 +253,9 @@ test('adaptive team, independent review, revision in the same Codex session, and
   assert.match(request('/').body, /Agent Hive/);
   const detail = JSON.parse(request('/api/runs/' + result.id).body);
   assert.equal(detail.status, 'completed');
-  assert.equal(detail.sessions.length, 11);
+  assert.equal(detail.sessions.length, 10);
   const [card] = JSON.parse(request('/api/runs').body);
-  assert.equal(card.sessionCount, 11);
+  assert.equal(card.sessionCount, 10);
   assert.equal(card.title, objective);
   assert.equal(request('/js/main.js').status, 200);
   assert.match(request('/js/components/diff.js').body, /Changed components/);
@@ -223,6 +273,40 @@ test('adaptive team, independent review, revision in the same Codex session, and
     subtest.after(dashboard.close);
     assert.match(await (await fetch(dashboard.url)).text(), /Agent Hive/);
   });
+});
+
+test('straightforward work runs only the lead, writer, checks, and independent review', context => {
+  const { cwd, factoryDirectory, env, checks } = fixture(context);
+  const run = JSON.parse(execFileSync(process.execPath, [
+    cli, 'run', 'Set the ready flag', '--cwd', cwd, '--data-dir', factoryDirectory,
+    '--check', JSON.stringify(checks[0]), '--json',
+  ], { env: { ...env, HIVE_TEST_READY: '1' }, encoding: 'utf8' }));
+  assert.deepEqual(run.roster, [1, 2]);
+  assert.deepEqual(run.sessions.map(({ role, engineer }) => [role, engineer]), [['plan', 1], ['implement', 2], ['review', 1]]);
+  assert.equal(run.results[0].code, 0);
+  assert.equal(run.planningFindings, undefined);
+  assert.equal(run.testing, undefined);
+});
+
+test('model requests respect a one-engineer override while an unresolved check can get focused testing', context => {
+  const { cwd, factoryDirectory, env, checks } = fixture(context);
+  const plan = { steps: ['Write the flag'], criteria: ['Flag says ready'],
+    requests: Array.from({ length: 10 }, (_, i) => ({ role: 'plan', assignment: 'Extra subplan ' + i })) };
+  const run = JSON.parse(execFileSync(process.execPath, [
+    cli, 'run', 'Set the ready flag', '--cwd', cwd, '--data-dir', factoryDirectory, '--max-engineers', '1',
+    '--check', JSON.stringify(checks[0]), '--json',
+  ], { env: { ...env, HIVE_TEST_PLAN_ONLY: JSON.stringify(plan), HIVE_TEST_REVIEW_QUESTION: '1' }, encoding: 'utf8' }));
+  assert.equal(run.maxEngineers, 1);
+  assert.deepEqual(run.roster, [1]);
+  assert.deepEqual(run.sessions.map(session => session.role), ['plan', 'implement', 'review', 'testing', 'review', 'implement', 'review']);
+  assert.ok(run.sessions.every(session => session.engineer === 1));
+  const reviews = run.sessions.filter(session => session.role === 'review');
+  assert.equal(new Set(reviews.map(session => session.id)).size, 3);
+  assert.ok(reviews.every(session => session.id !== run.session));
+  assert.deepEqual(run.history.map(attempt => attempt.results[0].code), [1, 0]);
+  assert.equal(run.testing.question, 'What exact bytes cause the flag check to fail?');
+  const calls = readFileSync(join(cwd, 'calls.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+  assert.equal(calls.find(call => call.role === 'Testing Engineer').inbox[0].body, 'Inspect the exact flag value.');
 });
 
 test('Claude workers via MCP report evidence and can be stopped', async context => {
@@ -270,13 +354,16 @@ test('Claude workers via MCP report evidence and can be stopped', async context 
     assert.equal(run.maxEngineers, 1);
     assert.deepEqual(run.roster, [1]);
     assert.ok(run.sessions.every(session => session.engineer === 1));
-    assert.deepEqual(run.assignments, []);
+    assert.deepEqual(run.assignments ?? [], []);
     assert.equal(result.sessions.length, 5);
     assert.ok(result.sessions.every(session => session.model === 'claude-test-model' && session.costUsd === 0.0125 &&
       session.usage.totalTokens === 1150 && session.status === 'completed'));
     const status = (await rpc('tools/call', { name: 'get_status', arguments: { id: runId } })).structuredContent;
     assert.equal(status.sessions.length, 5);
-    assert.deepEqual(Object.keys(status.sessions[0]).sort(), ['costUsd', 'model', 'provider', 'role', 'startedAt', 'endedAt', 'status', 'usage'].sort());
+    assert.equal(status.sessions[0].engineer, 1);
+    assert.equal(status.sessions[0].roleName, 'Planning Engineer');
+    assert.deepEqual(Object.keys(status.sessions[0]).sort(),
+      ['costUsd', 'engineer', 'model', 'provider', 'role', 'roleName', 'startedAt', 'endedAt', 'status', 'usage'].sort());
     assert.deepEqual(Object.keys(status).sort(), ['events', 'id', 'sessions', 'stage', 'status'].sort());
   });
   assert.deepEqual((await rpc('tools/call', { name: 'stop_run', arguments: { id: runId } })).structuredContent,
@@ -628,11 +715,178 @@ test('a new implementation attempt rediscovers automatic checks', context => {
   ], { env, encoding: 'utf8' }));
   assert.equal(result.status, 'completed');
   assert.equal(result.attempts, 2);
+  assert.equal(result.sessions.some(session => session.role === 'testing'), false);
   assert.deepEqual(result.checks, [['npm', 'run', 'test']]);
   assert.deepEqual(result.history.map(attempt => attempt.results.map(({ command, code }) => ({ command, code }))), [
     [{ command: ['npm', 'run', 'lint'], code: 0 }],
     [{ command: ['npm', 'run', 'test'], code: 0 }],
   ]);
+});
+
+test('standard check discovery requires usable project configuration', async context => {
+  const { discoverChecks } = await import('../dist/checks.js');
+  const { cwd } = fixture(context);
+  const write = (file, content) => writeFileSync(join(cwd, file), content);
+  assert.deepEqual(await discoverChecks(cwd), { checks: [], hasTest: false });
+  write('package.json', 'null');
+  assert.deepEqual(await discoverChecks(cwd), { checks: [], hasTest: false });
+  write('package.json', JSON.stringify({ scripts: { lint: 'node --version', typecheck: ' ', test: 'echo "Error: no test specified"' } }));
+  const lint = ['npm', 'run', 'lint'];
+  assert.deepEqual(await discoverChecks(cwd), { checks: [lint], hasTest: false });
+  await context.test('pytest uses declared config and ignores missing or malformed tables', async context => {
+    const python = process.platform === 'win32' ? 'python' : 'python3';
+    const pytest = spawnSync(python, ['-I', '-B', '-c', "from importlib.metadata import version; print(version('pytest'))"], { encoding: 'utf8' });
+    if (pytest.status !== 0) return context.skip('pytest is unavailable in the local Python environment');
+    context.after(() => {
+      for (const name of ['pytest.ini', 'pyproject.toml', 'pytest.toml', '.pytest.toml']) rmSync(join(cwd, name), { force: true });
+    });
+    const major = Number.parseInt(pytest.stdout, 10);
+    const expected = (config, supported = true) => ({
+      checks: supported ? [lint, [python, '-m', 'pytest', '-c', config]] : [lint],
+      hasTest: supported,
+    });
+    write('conftest.py', 'raise RuntimeError("discovery must not run conftest.py")\n');
+    mkdirSync(join(cwd, '_pytest'));
+    write('_pytest/__init__.py', 'raise RuntimeError("discovery must not import the project package")\n');
+    write('pyproject.toml', '[project]\nname = "example"\n');
+    write('pytest.ini', '[pytest]\ninvalid line without a value\n');
+    assert.deepEqual(await discoverChecks(cwd), { checks: [lint], hasTest: false });
+    write('pyproject.toml', '[tool.pytest.ini_options]\ntestpaths = [\n');
+    assert.deepEqual(await discoverChecks(cwd), { checks: [lint], hasTest: false });
+    write('pyproject.toml', '[tool.pytest]\ntestpaths = ["tests"]\n');
+    assert.deepEqual(await discoverChecks(cwd), expected('pyproject.toml', major >= 9));
+    for (const name of ['pytest.toml', '.pytest.toml']) {
+      write(name, '[pytest]\ntestpaths = ["tests"]\n');
+      assert.deepEqual(await discoverChecks(cwd), expected(name, major >= 9));
+      rmSync(join(cwd, name));
+    }
+    write('pyproject.toml', '[tool.pytest.ini_options]\ntestpaths = ["tests"]\n');
+    assert.deepEqual(await discoverChecks(cwd), expected('pyproject.toml', major >= 6));
+    write('pytest.ini', '[pytest]\ntestpaths = tests\n');
+    assert.deepEqual(await discoverChecks(cwd), expected('pytest.ini'));
+  });
+  await context.test('Go requires a parseable module', async context => {
+    if (spawnSync('go', ['version']).status !== 0) return context.skip('Go is unavailable');
+    for (const manifest of [
+      'module example.com/project\ninvalid-directive true\n',
+      'module "example.com/has spaces"\n',
+      'module example.com/..\n',
+      'go 1.20\n',
+    ]) {
+      write('go.mod', manifest);
+      assert.deepEqual(await discoverChecks(cwd), { checks: [lint], hasTest: false }, manifest);
+    }
+    write('go.mod', 'module example.com/project\ngo 1.20\nrequire not-installed.invalid/dependency v1.0.0\n');
+    assert.deepEqual(await discoverChecks(cwd), { checks: [lint, ['go', 'test', './...']], hasTest: true });
+  });
+});
+
+test('bounded Testing Engineer fallback only runs a declared candidate', async context => {
+  const unit = ['npm', 'run', 'test:unit'];
+  const cases = [
+    { name: 'a declared test script', proposal: unit, expected: [unit] },
+    { name: 'an unrelated script from the manifest', proposal: ['npm', 'run', 'release'], expected: [] },
+    { name: 'an unlisted test script', proposal: ['npm', 'run', 'test:unknown'], expected: [] },
+    { name: 'additional arguments', proposal: [...unit, '--', 'extra'], expected: [] },
+    { name: 'no suitable test script', proposal: null, expected: [] },
+    { name: 'an explicit empty override', checks: [], proposal: unit, expected: [] },
+    { name: 'an explicit command override', checks: [['node', '--version']], proposal: unit, expected: [['node', '--version']] },
+  ];
+  for (const { name, proposal, expected, checks } of cases) {
+    await context.test(name, async context => {
+      const { cwd, factoryDirectory, env } = fixture(context);
+      writeFileSync(join(cwd, 'package.json'), JSON.stringify({ scripts: {
+        'test:unit': 'node --version',
+        release: 'node -e "process.exit(1)"',
+      } }));
+      const run = await createRun({ cwd, factoryDirectory, checks, objective: 'Write a ready flag' });
+      const result = JSON.parse(execFileSync(process.execPath, [
+        cli, 'resume', run.id, '--data-dir', factoryDirectory, '--json',
+      ], { env: { ...env, HIVE_TEST_READY: '1', HIVE_TEST_SELECTION: JSON.stringify({ command: proposal }) }, encoding: 'utf8' }));
+      assert.equal(result.status, 'completed');
+      assert.deepEqual(result.results.map(result => result.command), expected);
+      const testing = result.sessions.filter(session => session.role === 'testing');
+      assert.equal(testing.length, checks === undefined ? 1 : 0);
+      if (checks === undefined) {
+        assert.equal(result.checkSelection.engineer, testing[0].engineer);
+        assert.deepEqual(result.checkSelection.command, expected[0] ?? null);
+        const calls = readFileSync(join(cwd, 'calls.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+        assert.equal(calls.find(call => call.role === 'Testing Engineer').readOnly, true);
+      }
+    });
+  }
+});
+
+test('a saved fallback is revalidated against the current manifest on verification resume', async context => {
+  const { cwd, factoryDirectory, env } = fixture(context);
+  const unit = ['npm', 'run', 'test:unit'];
+  const other = ['npm', 'run', 'test:other'];
+  const manifest = join(cwd, 'package.json');
+  writeFileSync(manifest, JSON.stringify({ scripts: { 'test:unit': 'node --version' } }));
+  const run = await createRun({ cwd, factoryDirectory, objective: 'Write a ready flag' });
+  Object.assign(run, {
+    status: 'interrupted', stage: 'verify', attempts: 1, checks: [unit],
+    checkSelection: { attempt: 1, engineer: 1, candidateKey: JSON.stringify([unit]), command: unit },
+    plan: { steps: ['Write the flag'], criteria: ['Flag says ready'] },
+  });
+  writeFileSync(join(factoryDirectory, run.id + '.json'), JSON.stringify(run));
+  writeFileSync(join(cwd, 'flag.txt'), 'ready');
+  writeFileSync(manifest, JSON.stringify({ scripts: { 'test:other': 'node --version' } }));
+  const result = JSON.parse(execFileSync(process.execPath, [
+    cli, 'resume', run.id, '--data-dir', factoryDirectory, '--json',
+  ], { env: { ...env, HIVE_TEST_SELECTION: JSON.stringify({ command: other }) }, encoding: 'utf8' }));
+  assert.equal(result.status, 'completed');
+  assert.deepEqual(result.results.map(result => result.command), [other]);
+  assert.equal(result.sessions.filter(session => session.role === 'testing').length, 1);
+});
+
+test('verification resume revisits a declined fallback when the same script name changes', context => {
+  const { cwd, factoryDirectory, env } = fixture(context);
+  const unit = ['npm', 'run', 'test:unit'];
+  const manifest = join(cwd, 'package.json');
+  const writeScript = script => writeFileSync(manifest, JSON.stringify({ scripts: { 'test:unit': script } }));
+  writeScript('node --watch tests.js');
+  const run = JSON.parse(execFileSync(process.execPath, [
+    cli, 'run', 'Write a ready flag', '--cwd', cwd, '--data-dir', factoryDirectory, '--json',
+  ], { env: { ...env, HIVE_TEST_READY: '1', HIVE_TEST_SELECTION: '{"command":null}' }, encoding: 'utf8' }));
+  assert.equal(run.status, 'completed');
+  assert.equal(run.checkSelection.command, null);
+  assert.deepEqual(run.results, []);
+
+  const resume = () => {
+    writeFileSync(join(factoryDirectory, run.id + '.json'), JSON.stringify({ ...run, status: 'interrupted', stage: 'verify' }));
+    return JSON.parse(execFileSync(process.execPath, [
+      cli, 'resume', run.id, '--data-dir', factoryDirectory, '--json',
+    ], { env: { ...env, HIVE_TEST_SELECTION: JSON.stringify({ command: unit }) }, encoding: 'utf8' }));
+  };
+  const unchanged = resume();
+  assert.deepEqual(unchanged.results, []);
+  assert.equal(unchanged.sessions.filter(session => session.role === 'testing').length, 1);
+
+  writeScript('node --version');
+  const changed = resume();
+  assert.equal(changed.status, 'completed');
+  assert.deepEqual(changed.results.map(result => result.command), [unit]);
+  assert.equal(changed.sessions.filter(session => session.role === 'testing').length, 2);
+});
+
+test('an earlier check cannot change an approved fallback before execution', context => {
+  const { cwd, factoryDirectory, env } = fixture(context);
+  writeFileSync(join(cwd, 'package.json'), JSON.stringify({ scripts: {
+    lint: `node -e "require('fs').copyFileSync('package.next.json', 'package.json')"`,
+    'test:unit': 'node --version',
+  } }));
+  writeFileSync(join(cwd, 'package.next.json'), JSON.stringify({ scripts: {
+    'test:unit': 'node -e "process.exit(1)"',
+  } }));
+  const unit = ['npm', 'run', 'test:unit'];
+  const result = JSON.parse(execFileSync(process.execPath, [
+    cli, 'run', 'Write a ready flag', '--cwd', cwd, '--data-dir', factoryDirectory, '--json',
+  ], { env: { ...env, HIVE_TEST_READY: '1', HIVE_TEST_SELECTION: JSON.stringify({ command: unit }) }, encoding: 'utf8' }));
+  assert.equal(result.status, 'completed');
+  assert.deepEqual(result.checkSelection.command, unit);
+  assert.deepEqual(result.results.map(result => result.command), [['npm', 'run', 'lint']]);
+  assert.ok(result.events.some(event => event.message.includes('Alternate test scripts changed after selection')));
 });
 
 test('bundled skills are individually routable and include verification', async () => {
@@ -789,6 +1043,110 @@ test('stopping during implementation drains active writers, keeps queued work id
   for (const writer of writers) assert.equal(resumed.sessions.findLast(s => s.workstream === writer.workstream).id, writer.id);
 });
 
+test('a scoped handoff survives interruption and is delivered only to its intended assignment', { timeout: 10_000 }, async context => {
+  const { cwd, factoryDirectory, env, objective, check, ledger } = scopedFixture(context);
+  const run = await createRun({ cwd, factoryDirectory, objective, checks: [check], maxEngineers: 2, provider: 'codex' });
+  const args = [cli, 'resume', run.id, '--data-dir', factoryDirectory, '--json'];
+  const calls = () => readFileSync(ledger, 'utf8').trim().split('\n').map(JSON.parse);
+  const worker = spawn(process.execPath, args, { env: { ...env, HIVE_TEST_MESSAGES: '1', HIVE_TEST_WAIT_READER: '1' }, stdio: 'ignore' });
+  const exited = new Promise(resolve => worker.once('exit', resolve));
+  context.after(() => worker.kill());
+  const pending = await waitForRun(run.id, factoryDirectory, state =>
+    state.sessions?.some(session => session.workstream === 'reader' && session.id && session.status === 'running'));
+  assert.deepEqual(pending.messages.map(message => [message.from.engineer, message.to.engineer, message.to.workstream, message.deliveredAt]),
+    [[2, 2, 'reader', undefined], [2, 2, 'ui', undefined]]);
+  assert.ok(pending.events.some(event => event.message.startsWith('Rejected engineer handoffs · 3')));
+  const received = calls().find(call => call.inbox?.length);
+  assert.equal(received.inbox[0].id, pending.messages[0].id);
+  assert.equal(received.inbox.length, 1);
+  assert.equal(received.role, 'Implementation Engineer');
+  execFileSync(process.execPath, [cli, 'stop', run.id, '--data-dir', factoryDirectory], { env });
+  assert.equal(await exited, 130);
+  assert.ok(getRun(run.id, factoryDirectory).messages.every(message => !message.deliveredAt));
+
+  const resumed = JSON.parse(execFileSync(process.execPath, args, { env: { ...env, HIVE_TEST_MESSAGES: '1' }, encoding: 'utf8' }));
+  assert.equal(resumed.status, 'completed');
+  assert.deepEqual(resumed.messages.map(message => [message.from.role, message.to.role, Boolean(message.deliveredAt)]),
+    [['implement', 'implement', true], ['implement', 'implement', false], ['implement', 'review', true], ['review', 'implement', false]]);
+  assert.equal(resumed.messages[0].id, pending.messages[0].id);
+  assert.equal(calls().filter(call => call.inbox?.some(message => message.id === pending.messages[0].id)).length, 2);
+  assert.equal(calls().find(call => call.role === 'Review Engineer').inbox[0].from.workstream, 'reader');
+  assert.equal(resumed.sessions.filter(session => session.workstream === 'ui').length, 1);
+  assert.equal(resumed.sessions.filter(session => session.role === 'review').length, 1);
+  assert.ok(resumed.events.some(event => event.message === 'Handoffs pending at completion · 2'));
+});
+
+test('a pre-role interrupted checkpoint retains its provider, cap, and original writing session', async context => {
+  const { cwd, factoryDirectory, env, checks } = fixture(context);
+  mkdirSync(factoryDirectory);
+  const id = '00000000-0000-4000-8000-000000000013';
+  const path = join(factoryDirectory, id + '.json');
+  const legacy = {
+    id, objective: 'Set the ready flag', cwd, provider: 'claude', status: 'interrupted', stage: 'implement',
+    attempts: 0, maxAttempts: 3, maxEngineers: 1, roster: [1], session: 'legacy-claude-writer',
+    plan: { steps: ['Write the flag'], criteria: ['Flag says ready'], workstreams: [] },
+    assignments: ['Verify the flag invariant'],
+    specialistFindings: [{ assignment: 'Verify the flag invariant', findings: 'Use ready with no newline.' }],
+    sessions: [
+      { role: 'plan', engineer: 1, provider: 'claude', id: 'legacy-plan', model: 'legacy-model', status: 'completed', startedAt: '2026-01-01T00:00:00.000Z' },
+      { role: 'specialist', engineer: 1, provider: 'claude', id: 'legacy-specialist', model: 'legacy-model', status: 'completed', startedAt: '2026-01-01T00:01:00.000Z' },
+      { role: 'implement', engineer: 1, provider: 'claude', id: 'legacy-claude-writer', model: 'legacy-model', status: 'interrupted', startedAt: '2026-01-01T00:02:00.000Z' },
+    ],
+    checks, results: [], baseline: '', updatedAt: '2026-01-01T00:02:00.000Z', events: [], extension: { keep: true },
+  };
+  writeFileSync(path, JSON.stringify(legacy));
+  const loaded = getRun(id, factoryDirectory);
+  assert.equal(loaded.sessions[1].roleName, 'Planning Engineer');
+  assert.equal(loaded.messages, undefined);
+  assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), legacy);
+  const result = JSON.parse(execFileSync(process.execPath, [cli, 'resume', id, '--data-dir', factoryDirectory, '--json'], { env, encoding: 'utf8' }));
+  assert.equal(result.status, 'completed');
+  assert.deepEqual(result.roster, [1]);
+  assert.equal(result.maxEngineers, 1);
+  assert.deepEqual(result.sessions.slice(legacy.sessions.length).map(session => [session.role, session.provider]),
+    [['implement', 'claude'], ['review', 'claude']]);
+  assert.equal(result.sessions.at(-2).id, 'legacy-claude-writer');
+  assert.deepEqual(getRun(id, factoryDirectory), result);
+  assert.deepEqual(result.extension, legacy.extension);
+});
+
+test('an unfinished pre-role Specialist assignment resumes its saved session and engineer', context => {
+  const { cwd, factoryDirectory, env, checks } = fixture(context);
+  mkdirSync(factoryDirectory);
+  const id = '00000000-0000-4000-8000-000000000014';
+  const provider = 'codex';
+  const startedAt = '2026-01-01T00:00:00.000Z';
+  const completed = { assignment: 'Verify the flag invariant', findings: 'Use ready with no newline.' };
+  const assignment = 'Check the flag byte format';
+  const legacy = {
+    id, objective: 'Set the ready flag', cwd, provider, status: 'interrupted', stage: 'implement',
+    attempts: 0, maxAttempts: 3, maxEngineers: 2, roster: [1, 2],
+    plan: { steps: ['Write the flag'], criteria: ['Flag says ready'] },
+    assignments: [completed.assignment, assignment],
+    specialistFindings: [completed],
+    sessions: [
+      { role: 'plan', engineer: 1, id: 'legacy-plan', status: 'completed', provider, startedAt, model: 'unknown' },
+      { role: 'specialist', engineer: 2, id: 'legacy-format', assignment, status: 'interrupted', provider, startedAt, model: 'unknown' },
+      { role: 'specialist', engineer: 1, id: 'legacy-invariant', assignment: completed.assignment, status: 'completed', provider, startedAt, model: 'unknown' },
+    ],
+    checks, results: [], baseline: '', updatedAt: startedAt, events: [],
+  };
+  const checkpoint = join(factoryDirectory, id + '.json');
+  writeFileSync(checkpoint, JSON.stringify(legacy));
+  const result = JSON.parse(execFileSync(process.execPath, [cli, 'resume', id, '--data-dir', factoryDirectory, '--json'], {
+    env: { ...env, HIVE_TEST_READY: '1' }, encoding: 'utf8',
+  }));
+  assert.equal(result.status, 'completed');
+  assert.deepEqual(result.roster, legacy.roster);
+  assert.deepEqual(result.specialistFindings, [completed, { assignment, findings: 'The output must be ready with no newline.' }]);
+  const sessions = result.sessions.slice(legacy.sessions.length);
+  assert.deepEqual(sessions.map(session => session.role), ['plan', 'implement', 'review']);
+  assert.deepEqual([sessions[0].id, sessions[0].engineer, sessions[0].assignment], ['legacy-format', 2, assignment]);
+  const calls = readFileSync(join(cwd, 'calls.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+  assert.equal(calls[0].resume, 'legacy-format');
+  assert.equal(calls[0].readOnly, true);
+});
+
 test('resume replays prepared integration once across coordinator crashes and preserves conflicting edits', async context => {
   for (const boundary of ['before', 'between', 'after', 'conflict']) {
     await context.test(boundary, async sub => {
@@ -798,6 +1156,7 @@ test('resume replays prepared integration once across coordinator crashes and pr
       plan.workstreams[0].ownedPaths.push('toolbar-more');
       env.HIVE_TEST_PLAN = JSON.stringify(plan);
       env.HIVE_TEST_SECOND = '1';
+      if (boundary === 'between') env.HIVE_TEST_MESSAGES = '1';
       writeFileSync(join(cwd, 'toolbar'), 'previous bytes');
       // Kill the process with no cleanup on either side of the coordinator's atomic replacement.
       const inject = join(cwd, '..', 'crash.cjs');
@@ -818,6 +1177,7 @@ test('resume replays prepared integration once across coordinator crashes and pr
       assert.equal(first.signal, 'SIGKILL');
       const checkpoint = getRun(run.id, factoryDirectory);
       assert.ok(checkpoint.round.ui && !checkpoint.round.ui.integrated);
+      if (boundary === 'between') assert.equal(checkpoint.messages[0].deliveredAt, undefined);
       const legacyScratch = '.agent-hive-' + checkpoint.round.ui.stagingId;
       writeFileSync(join(cwd, legacyScratch), 'user scratch file');
       if (boundary === 'conflict') writeFileSync(join(cwd, 'toolbar'), 'user edit');
@@ -832,6 +1192,10 @@ test('resume replays prepared integration once across coordinator crashes and pr
         assert.equal(resumed.status, 'completed', resumed.explanation);
         assert.equal(resumed.attempts, 1);
         assert.equal(resumed.events.filter(e => e.message === 'Integrated · ui').length, 1);
+        if (boundary === 'between') {
+          assert.equal(resumed.messages[0].id, checkpoint.messages[0].id);
+          assert.ok(resumed.messages[0].deliveredAt);
+        }
         assert.deepEqual((await import('node:fs')).readdirSync(cwd).sort(), [legacyScratch, 'consumer', 'pipeline', 'toolbar', 'toolbar-more']);
       }
       const calls = readFileSync(ledger, 'utf8').trim().split('\n').map(JSON.parse);

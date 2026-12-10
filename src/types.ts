@@ -19,8 +19,34 @@ export interface CheckResult {
   output: string;
 }
 
-export type SessionRole = 'plan' | 'specialist' | 'implement' | 'review';
+export const ENGINEER_ROLES = {
+  plan: 'Planning Engineer',
+  research: 'Research Engineer',
+  design: 'Design Engineer',
+  implement: 'Implementation Engineer',
+  testing: 'Testing Engineer',
+  review: 'Review Engineer',
+} as const;
+
+export type EngineerRole = keyof typeof ENGINEER_ROLES;
+/** 'specialist' is retained for historical session records. */
+export type SessionRole = EngineerRole | 'specialist';
 export type SessionStatus = 'running' | 'completed' | 'failed' | 'interrupted';
+
+export interface EngineerAddress {
+  engineer: number;
+  role?: EngineerRole;
+  workstream?: string;
+}
+
+export interface EngineerMessage {
+  id: string;
+  from: EngineerAddress & { role: EngineerRole };
+  to: EngineerAddress;
+  body: string;
+  createdAt: string;
+  deliveredAt?: string;
+}
 
 export interface SessionUsage {
   inputTokens?: number;
@@ -33,6 +59,7 @@ export interface SessionUsage {
 /** One CLI launch made by a run's worker. */
 export interface WorkerSession {
   role: SessionRole;
+  roleName?: typeof ENGINEER_ROLES[EngineerRole];
   engineer?: number;
   workstream?: string;
   assignment?: string;
@@ -59,6 +86,23 @@ export interface Workstream {
   engineer?: number;
 }
 
+interface Plan {
+  workstreams?: Workstream[];
+  steps: string[];
+  criteria: string[];
+  skills?: string[];
+  specialistSkills?: Record<string, string[]>;
+  testingQuestion?: string;
+}
+
+export interface PlanningTask {
+  role: 'plan' | 'research' | 'design';
+  assignment: string;
+  engineer: number;
+  requester: number;
+  findings?: string;
+}
+
 export interface StreamResult {
   stagingId: string;
   notes: string;
@@ -77,6 +121,12 @@ export interface Run {
   maxAttempts: number;
   maxEngineers: number;
   roster?: number[];
+  leadEngineer?: number;
+  implementationEngineer?: number;
+  messages?: EngineerMessage[];
+  planning?: { draft: Plan; leadSession?: string; tasks: PlanningTask[] };
+  planningFindings?: PlanningTask[];
+  testing?: { attempt: number; question: string; engineer: number; findings?: string };
   round?: Record<string, StreamResult>;
   repairStreams?: string[];
   serialReason?: string;
@@ -90,12 +140,13 @@ export interface Run {
   workerPid?: number;
   executionId?: string;
   explanation?: string;
-  plan?: { workstreams?: Workstream[]; steps: string[]; criteria: string[]; skills?: string[]; specialistSkills?: Record<string, string[]> };
+  plan?: Plan;
   review?: { passed: boolean; summary: string; evidence: Array<{ criterion: string; passed: boolean; evidence: string }> };
   implementation?: string;
   components?: Array<{ name: string; summary: string; files: string[] }>;
   changes?: string;
   discoverChecks?: boolean;
+  checkSelection?: { attempt: number; engineer: number; candidateKey: string; command: Command | null };
   checks: Command[];
   results: CheckResult[];
   history?: Array<{ attempt: number; results: CheckResult[]; review: NonNullable<Run['review']> }>;

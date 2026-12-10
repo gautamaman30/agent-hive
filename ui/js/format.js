@@ -3,7 +3,19 @@
 export const STAGES = [['plan', 'Plan'], ['implement', 'Implement'], ['verify', 'Verify'], ['review', 'Review']];
 export const STATUS_LABELS = { queued: 'Queued', running: 'Running', completed: 'Completed', blocked: 'Blocked', interrupted: 'Interrupted' };
 export const SESSION_STATUS_LABELS = { running: 'Running', completed: 'Completed', failed: 'Failed', interrupted: 'Interrupted' };
-export const ROLE_NAMES = { plan: 'Planner', specialist: 'Specialist', implement: 'Implementation engineer', review: 'Reviewer' };
+export const ROLE_NAMES = {
+  plan: 'Planning Engineer',
+  research: 'Research Engineer',
+  design: 'Design Engineer',
+  implement: 'Implementation Engineer',
+  testing: 'Testing Engineer',
+  review: 'Review Engineer',
+  specialist: 'Specialist',
+};
+
+export function roleName(role) {
+  return Object.hasOwn(ROLE_NAMES, role) ? ROLE_NAMES[role] : String(role ?? 'Worker');
+}
 
 export function relativeTime(iso, now = Date.now()) {
   const time = Date.parse(iso);

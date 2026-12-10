@@ -1,6 +1,6 @@
 import { dirname } from 'node:path';
 import { runCommand } from './process.js';
-import type { Command, Run, SessionUsage, WorkerSession } from './types.js';
+import type { Command, EngineerRole, Run, SessionUsage, WorkerSession } from './types.js';
 
 export type SessionReport = Partial<Pick<WorkerSession, 'id' | 'model' | 'usage' | 'costUsd'>>;
 
@@ -62,7 +62,7 @@ export function addCodexUsage(total: Record<string, number>, raw: unknown): Reco
 }
 
 export async function askAgent(
-  run: Run,
+  run: Pick<Run, 'cwd' | 'provider' | 'readOnly' | 'session'> & { role: EngineerRole },
   prompt: string,
   callbacks: { session: (id: string) => void; event: (message: string) => void; report?: (update: SessionReport) => void },
   signal?: AbortSignal,
@@ -71,7 +71,9 @@ export async function askAgent(
 ): Promise<string> {
   const codex = run.provider === 'codex';
   const args: Command = codex
-    ? ['codex', '--ask-for-approval', 'never', 'exec', '--sandbox', run.readOnly ? 'read-only' : 'workspace-write', ...(run.session ? ['resume', '--json', '--skip-git-repo-check', run.session] : ['--json', '--skip-git-repo-check']), '-']
+    ? ['codex', ...(run.role === 'research' ? ['--search'] : []), '--ask-for-approval', 'never',
+      'exec', '--sandbox', run.readOnly ? 'read-only' : 'workspace-write',
+      ...(run.session ? ['resume', '--json', '--skip-git-repo-check', run.session] : ['--json', '--skip-git-repo-check']), '-']
     : ['claude', '--print', '--verbose', '--output-format', 'stream-json', '--permission-mode', run.readOnly ? 'plan' : 'acceptEdits', ...(run.session ? ['--resume', run.session] : [])];
 
   const env = { ...process.env };

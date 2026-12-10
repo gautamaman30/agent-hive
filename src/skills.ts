@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import type { EngineerRole } from './types.js';
 
 export interface EngineeringSkill {
   id: string;
@@ -51,15 +52,16 @@ function rank(task: string, context = '', hints: unknown = [], role = ''): strin
     terms.reduce((sum, term) => sum + (text.includes(term) ? term.length - 2 : 0), 0);
   return phrases.map(({ id, terms }) => ({
     id, primary: score(input, terms), secondary: score(objective, terms),
-    affinity: Number(role === 'review' && /review|testing|verification/.test(id) ||
-      role === 'plan' && /design|planning|decomposition/.test(id)),
+    affinity: Number((role === 'review' || role === 'testing') && /review|testing|verification/.test(id) ||
+      (role === 'plan' || role === 'design') && /design|planning|decomposition/.test(id) ||
+      role === 'research' && /research|grounded|documentation/.test(id)),
   })).filter(item => item.primary > 0)
     .sort((a, b) => b.primary - a.primary || b.secondary - a.secondary || b.affinity - a.affinity ||
       Number(suggested.has(b.id)) - Number(suggested.has(a.id)) || a.id.localeCompare(b.id))
     .map(item => item.id);
 }
 
-export function workerSkills(objective: string, role: string, assignment?: string, hints?: unknown) {
+export function workerSkills(objective: string, role: EngineerRole, assignment?: string, hints?: unknown) {
   return rank(assignment || objective, objective, hints, role).slice(0, 5).map(loadSkill);
 }
 

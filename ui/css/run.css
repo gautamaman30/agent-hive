@@ -96,7 +96,9 @@
 .steps { padding-left: 20px; display: grid; gap: 4px; font-size: var(--text-md); }
 .steps li { overflow-wrap: anywhere; padding-left: 4px; }
 .steps li::marker { color: var(--accent-text); font-weight: 700; }
-.team, .components, .attempt-list { list-style: none; display: grid; gap: var(--space-2); }
+.team, .handoffs, .components, .attempt-list { list-style: none; display: grid; gap: var(--space-2); }
+.handoff-times { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.testing-findings { margin-top: var(--space-2); }
 .member { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); }
 .member > details > summary { padding: 7px 12px; }
 .member-avatar {

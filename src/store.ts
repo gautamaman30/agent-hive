@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { ENGINEER_ROLES } from './types.js';
 import type { Run } from './types.js';
 
 export function runDirectory(directory?: string): string {
@@ -16,6 +17,10 @@ export function getRun(id: string, directory?: string): Run {
   if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error('Invalid run ID');
   const run: Run = JSON.parse(readFileSync(join(runDirectory(directory), `${id}.json`), 'utf8'));
   run.maxEngineers ??= 5;
+  for (const session of run.sessions ?? []) {
+    const role = session.role === 'specialist' ? 'plan' : session.role;
+    if (Object.hasOwn(ENGINEER_ROLES, role)) session.roleName ??= ENGINEER_ROLES[role];
+  }
   if (run.status === 'running' && run.workerPid && !isAlive(run.workerPid)) {
     run.status = 'interrupted';
     run.explanation = 'The previous worker stopped. Resume to continue from the last checkpoint.';
@@ -36,12 +41,14 @@ export function listRuns(directory?: string): Run[] {
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
-export function saveRun(run: Run, directory?: string, event?: string): void {
+export function saveRun(run: Run, directory?: string, event?: string | string[]): void {
   const root = runDirectory(directory);
   mkdirSync(root, { recursive: true, mode: 0o700 });
   run.updatedAt = new Date().toISOString();
   if (event) {
-    run.events.push({ at: run.updatedAt, stage: run.stage, message: event.slice(0, 1500) });
+    for (const message of typeof event === 'string' ? [event] : event) {
+      run.events.push({ at: run.updatedAt, stage: run.stage, message: message.slice(0, 1500) });
+    }
     run.events = run.events.slice(-300);
   }
   const temporary = join(root, `.${run.id}.${randomUUID()}.tmp`);
