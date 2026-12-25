@@ -326,7 +326,8 @@ test('Claude workers via MCP report evidence and can be stopped', async context 
   assert.equal(initialized.protocolVersion, '2025-11-25');
   assert.deepEqual(initialized.serverInfo, { name: 'agent-hive', version });
   assert.deepEqual((await rpc('tools/list')).tools.map(tool => tool.name).sort(),
-    ['get_result', 'get_status', 'get_version', 'resume_run', 'start_run', 'stop_run']);
+    ['get_result', 'get_status', 'get_version', 'memory_export', 'memory_import', 'memory_inspect', 'memory_list',
+      'memory_transfer', 'resume_run', 'start_run', 'stop_run']);
   assert.deepEqual((await rpc('tools/call', { name: 'get_version' })).structuredContent, initialized.serverInfo);
   for (const maxEngineers of [0, -1, 1.5, 'nope', null, JSON.rawJSON('1.0000000000000001'),
     JSON.rawJSON('90071992547409911e-1'), JSON.rawJSON('9.9999999999999999e-1')]) {

@@ -55,6 +55,11 @@ MCP tools and client options
 | `stop_run` | Request a stop and keep the checkpoint for resume |
 | `resume_run` | Continue an interrupted or blocked run by its existing ID |
 | `get_version` | Check the running MCP server version |
+| `memory_list` | Find local Codex and Claude Code sessions and memory files |
+| `memory_export` | Write a memory selection to a bundle file |
+| `memory_inspect` | Read a bundle's version and file manifest |
+| `memory_import` | Preview or restore a bundle into native provider layouts |
+| `memory_transfer` | Stream a memory selection to an SSH destination |
 
 - Agent Hive detects Codex and Claude Code and uses the matching workers. For other MCP clients, launch with `agent-hive mcp --agent codex` or `--agent claude`.
 - If your client starts outside your shell or project, use the full path to `agent-hive` or pass `--cwd`.
@@ -88,6 +93,60 @@ Foreground `run` and `resume` print engineer activity and handoffs to stderr and
 
 - Install in a project with `npm install @aman.gautam55/agent-hive` and run `npx agent-hive`.
 - From source, run `npm ci && npm run build`, then `node dist/cli.js --help`.
+
+## Migrate Codex and Claude Code memory
+
+```sh
+# Inventory both providers for this project, or across their local stores.
+agent-hive memory list --cwd /work/my-project
+agent-hive memory list --scope all
+
+# Export the project, or select native session UUIDs or exact inventory file IDs.
+agent-hive memory export project.hive-memory.gz --cwd /work/my-project
+agent-hive memory export sessions.hive-memory.gz --session "$codex_id" --session "$claude_id"
+agent-hive memory export memory.hive-memory.gz --cwd /work/my-project --file 'claude-memory:MEMORY.md'
+
+agent-hive memory inspect project.hive-memory.gz
+agent-hive memory import project.hive-memory.gz --cwd /new/my-project --dry-run
+agent-hive memory import project.hive-memory.gz --cwd /new/my-project
+```
+
+| Scope | Contents |
+| --- | --- |
+| `project` (default) | Sessions from the working directory and its descendants, matching history and index records, Codex memory rows for those sessions, project instructions, and Claude project memory |
+| `sessions` (implied by `--session`) | The selected transcripts, their supported history and index records, and associated Codex memory rows |
+| `global` | User instructions, user-level Claude rules and subagent memory, and shared Codex generated memory |
+| `all` | Both providers' local session and memory stores, including global items and Claude auto-memory directories for other projects |
+
+Restrict discovery to one provider with `--agent codex` or `--agent claude`. Repeat `--session` for multiple UUIDs, or repeat `--file` with exact IDs from `memory list` in the same scope. If a UUID is ambiguous, narrow the provider or choose file IDs. The `all` scope inventories the provider stores. Use `project` to collect instructions from a source checkout.
+
+Project selections omit Codex prompt history, session-index entries, and SQLite memory for a thread UUID if any of its rollouts belongs to another project or has an unknown project path. Matching transcripts remain selectable. If both plain and compressed copies match the project, the export uses the plain copy. If the selected Codex rollouts conflict, export and transfer fail before sending bundle data. Use exact file IDs to select one of the conflicting rollouts.
+
+The version 1 bundle is a gzip stream with a manifest and file data. A named export requires a new file. Use `-` for raw bundle bytes on export stdout or for bundle input on stdin. The other CLI results are JSON on stdout. For example, `agent-hive memory export - --session "$codex_id" | agent-hive memory inspect -` prints the manifest of the streamed selection.
+
+Use `--dry-run` to preview pending changes, identical entries, and conflicts. A conflict blocks the import and returns exit status 2. `--skip-conflicts` imports eligible entries and reports the rest. History entries are added once, Codex session-index records keep the destination's entry for an existing UUID, and matching files and memory rows are skipped on retries. Imports install individual files and apply SQLite rows in a transaction. Run one import per destination at a time with the destination providers idle.
+
+Codex import checks for the session UUID in both the active and archived directories. It preserves existing rollouts when an incoming copy would duplicate a session across the two directories or duplicate a primary rollout or continuation. A plain `.jsonl` rollout and a `.jsonl.zst` rollout with the same base name also conflict. Distinct continuations of the same session can be imported into the directory that already holds the session.
+
+### Native paths and relocation
+
+- Codex uses `~/.codex` or `CODEX_HOME`. The bundle can include active and archived rollout JSONL files, session indexes, history, `AGENTS.md` and `AGENTS.override.md`, and Markdown under `memories` and `memories_v2`. Discovering or relocating Zstandard rollout files requires Node's Zstandard support, available from Node 22.15 in the Node 22 line. [Codex instructions](https://learn.chatgpt.com/docs/agent-configuration/agents-md) · [Node zlib reference](https://nodejs.org/download/docs/v22.15.0/api/zlib.html)
+- Codex SQLite migration copies compatible `stage1_outputs` memory rows from `memories_<N>.sqlite` or older `state_<N>.sqlite` layouts. Agent Hive uses `CODEX_SQLITE_HOME` if set. Initialize a compatible database with Codex on the destination before importing these rows. Legacy schemas with a thread reference also require the corresponding thread to be indexed there. Codex manages its own thread indexes, so resume-picker visibility and reindexing depend on the installed Codex version. [Codex memory storage](https://github.com/openai/codex/blob/main/codex-rs/state/src/runtime/memories.rs)
+- Claude Code uses `~/.claude` or `CLAUDE_CONFIG_DIR`. Supported files include `projects/<slug>/<uuid>.jsonl`, its JSONL subagent transcripts, history, instruction Markdown, and Markdown auto-memory. Agent Hive looks up auto-memory using the common Git checkout for worktrees. For a configured auto-memory directory, pass `--claude-memory-dir` at export or import as appropriate. Agent Hive accepts `CLAUDE_CODE_PROJECT_DIR_NAME` as a slug override for a long hashed project directory. Set it to the existing source slug for export or to the known destination slug for import. Use separate selections for projects that require different slug overrides. [Claude Code memory](https://code.claude.com/docs/en/memory) · [Claude Code sessions](https://code.claude.com/docs/en/sessions)
+- Project bundles place instructions under the destination `--cwd`, which defaults to the current directory. Session and all-store bundles keep native paths by default. Pass `--cwd` to relocate known project metadata and Claude project directories. For a multi-project bundle without a single source base, also pass `--from-cwd /old/project` to map that subtree. Entries for other projects keep their original paths. Paths embedded in conversation content stay intact.
+- For an all-store import with a custom Claude auto-memory directory, specify the source project with `--cwd` at export, or select memory files from a single project. The export records the common Git checkout for auto-memory even when the source is a subdirectory or worktree. The import's `--claude-memory-dir` can redirect that project's memory while keeping session paths intact.
+- The file allowlist excludes provider authentication stores, runtime configuration, caches, Claude file-history snapshots, and ordinary repository files. The bundle retains native transcript and instruction contents, which may themselves contain sensitive text.
+
+### Stream over SSH
+
+```sh
+agent-hive memory transfer user@host --session "$claude_id" --to-cwd /work/my-project --dry-run
+agent-hive memory transfer user@host --session "$claude_id" --to-cwd /work/my-project
+```
+
+Transfer uses the installed `ssh` command, your SSH configuration, and batch authentication. The remote shell needs a compatible `agent-hive` on `PATH` and access to the remote provider stores. Use `--cwd` and `--claude-memory-dir` for source paths and `--to-cwd` and `--to-claude-memory-dir` for destination paths. The bundle streams to the remote importer on stdin. The command prints its result and reports blocking conflicts with exit status 2.
+
+MCP exposes the same operations. Selection arguments are `provider`, `scope`, `cwd`, `sessionIds`, `files`, and `claudeMemoryDir`. Supply a `bundle` file path for export, inspect, or import. Use `cwd`, `fromCwd`, `claudeMemoryDir`, `dryRun`, and `skipConflicts` to control import. For `memory_transfer`, supply `host` and use `toCwd` and `toClaudeMemoryDir` for remote paths. MCP resolves local relative paths from the server's working directory or its `--cwd`.
 
 ## Call it from Node
 

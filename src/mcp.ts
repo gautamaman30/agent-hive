@@ -1,12 +1,48 @@
 import { createInterface } from 'node:readline';
 import { resumeBackground, startBackground } from './background.js';
 import { createRun } from './engine.js';
+import { exportMemory, importMemory, inspectMemory, listMemory, transferMemory, type ImportOptions, type Selection } from './memory.js';
 import { clientProvider } from './provider.js';
 import type { Provider } from './types.js';
 import { getRun, stopRun } from './store.js';
 import { serverInfo } from './version.js';
 
 const runIdSchema = { type: 'object', required: ['id'], properties: { id: { type: 'string' } }, additionalProperties: false };
+
+const pathArg = { type: 'string', minLength: 1 };
+const listArg = { type: 'array', items: pathArg, minItems: 1 };
+const selectionArgs = {
+  provider: { type: 'string', enum: ['codex', 'claude', 'both'], default: 'both' },
+  scope: { type: 'string', enum: ['project', 'global', 'all', 'sessions'] },
+  cwd: { ...pathArg, description: 'Source project directory' },
+  sessionIds: { ...listArg, description: 'Native session UUIDs. Implies sessions scope.' },
+  files: { ...listArg, description: 'Exact file IDs from memory_list in the same scope. Exclusive with sessionIds.' },
+  claudeMemoryDir: { ...pathArg, description: 'Custom Claude auto-memory source directory' },
+};
+const importArgs = {
+  fromCwd: { ...pathArg, description: 'Absolute old project path for relocation' },
+  dryRun: { type: 'boolean' },
+  skipConflicts: { type: 'boolean' },
+};
+
+function memoryTool(name: string, description: string, properties: object, required: string[] = []) {
+  return { name, description, inputSchema: { type: 'object', properties, required, additionalProperties: false } };
+}
+
+const memoryTools = [
+  memoryTool('memory_list', 'Discover local Codex and Claude Code memory files and sessions.', selectionArgs),
+  memoryTool('memory_export', 'Export a selection to a new versioned memory bundle file.', { ...selectionArgs, bundle: pathArg }, ['bundle']),
+  memoryTool('memory_inspect', 'Inspect a memory bundle manifest without importing it.', { bundle: pathArg }, ['bundle']),
+  memoryTool('memory_import', 'Restore a bundle into local Codex and Claude Code layouts. Returns conflicts and import counts.', {
+    ...importArgs, bundle: pathArg, cwd: { ...pathArg, description: 'Destination project directory' },
+    claudeMemoryDir: { ...pathArg, description: 'Custom Claude auto-memory destination directory' },
+  }, ['bundle']),
+  memoryTool('memory_transfer', 'Stream a memory selection via SSH to the destination Agent Hive importer.', {
+    ...selectionArgs, ...importArgs, host: { ...pathArg, description: 'SSH host alias or user@host' },
+    toCwd: { ...pathArg, description: 'Remote project directory' },
+    toClaudeMemoryDir: { ...pathArg, description: 'Custom remote Claude auto-memory directory' },
+  }, ['host']),
+];
 
 const tools = [
   {
@@ -44,7 +80,37 @@ const tools = [
     description: 'Read the running Agent Hive server version.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
+  ...memoryTools,
 ];
+
+type MemoryArguments = Selection & ImportOptions & {
+  bundle: string;
+  host: string;
+  toCwd?: string;
+  toClaudeMemoryDir?: string;
+};
+
+async function callMemoryTool(name: string, args: MemoryArguments, cwd: string) {
+  const schema = memoryTools.find(tool => tool.name === name)!.inputSchema;
+  if (!args || typeof args !== 'object' || Array.isArray(args) ||
+      Object.keys(args).some(key => !Object.hasOwn(schema.properties, key))) {
+    throw new Error('Unexpected memory tool argument');
+  }
+  for (const key of schema.required as Array<'bundle' | 'host'>) {
+    if (typeof args[key] !== 'string' || !args[key].trim()) throw new Error('Required memory tool argument: ' + key);
+  }
+  const { provider, scope, cwd: project, sessionIds, files, claudeMemoryDir, bundle,
+    fromCwd, dryRun, skipConflicts, host, toCwd, toClaudeMemoryDir } = args;
+  const selection = { provider, scope, cwd: project, sessionIds, files, claudeMemoryDir };
+  const options = { fromCwd, dryRun, skipConflicts };
+  switch (name) {
+    case 'memory_list': return listMemory(selection, cwd);
+    case 'memory_export': return exportMemory(bundle, selection, cwd);
+    case 'memory_inspect': return inspectMemory(bundle, cwd);
+    case 'memory_import': return importMemory(bundle, { ...options, cwd: project, claudeMemoryDir }, cwd);
+    default: return transferMemory(host, selection, { ...options, cwd: toCwd, claudeMemoryDir: toClaudeMemoryDir }, cwd);
+  }
+}
 
 // Node 22 supplies the source token to the reviver. Check its decimal scale
 // before a rounded fraction can pass createRun's safe-integer validation.
@@ -99,6 +165,8 @@ export async function serveMcp(directory?: string, cwd = process.cwd(), provider
             data = { id: run.id, status: run.status };
           } else if (params?.name === 'get_version') {
             data = serverInfo;
+          } else if (memoryTools.some(tool => tool.name === params?.name)) {
+            data = await callMemoryTool(params.name, args, cwd);
           } else if (params?.name === 'stop_run') {
             data = stopRun(args.id ?? '', directory);
           } else if (params?.name === 'resume_run') {

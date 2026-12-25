@@ -3,6 +3,7 @@ import { parseArgs } from 'node:util';
 import { startBackground } from './background.js';
 import { serveDashboard } from './dashboard.js';
 import { createRun, executeRun } from './engine.js';
+import { exportMemory, importMemory, inspectMemory, listMemory, transferMemory, type Selection } from './memory.js';
 import { serveMcp } from './mcp.js';
 import { getRun, listRuns, stopRun } from './store.js';
 import { ENGINEER_ROLES, type Command, type EngineerAddress, type Provider, type Run } from './types.js';
@@ -16,10 +17,30 @@ agent-hive list
 agent-hive --version | -v
 agent-hive ui [--port 4321]
 agent-hive mcp [--cwd path] [--agent codex|claude]
+agent-hive memory list [selection flags]
+agent-hive memory export <bundle|-> [selection flags]
+agent-hive memory inspect <bundle|->
+agent-hive memory import <bundle|-> [--cwd path] [--from-cwd path] [--claude-memory-dir path] [--dry-run] [--skip-conflicts]
+agent-hive memory transfer <ssh-host> [selection flags] [--to-cwd path] [--from-cwd path]
+    [--to-claude-memory-dir path] [--dry-run] [--skip-conflicts]
+
+Memory selection flags include --scope project|global|all|sessions, --agent codex|claude|both,
+--cwd path, and --claude-memory-dir path. Repeat --session UUID or --file ID to select exact entries.
+Session UUIDs imply sessions scope. Use file IDs from memory list in the same scope.
+Use - for bundle stdin or stdout. Import and transfer exit with status 2 for blocking conflicts.
 
 Pass --check '["npm","test"]' multiple times to choose verification commands.
 Pass --json to print the full foreground run record on stdout.
 Set AGENT_HIVE_HOME or use --data-dir to choose where runs are saved.`;
+
+const selectionFlags = ['scope', 'agent', 'cwd', 'session', 'file', 'claude-memory-dir'];
+const importFlags = ['from-cwd', 'dry-run', 'skip-conflicts'];
+const transferFlags = ['to-cwd', 'to-claude-memory-dir'];
+const memoryFlags: Record<string, string[]> = {
+  list: selectionFlags, export: selectionFlags, inspect: [],
+  import: ['cwd', 'claude-memory-dir', ...importFlags],
+  transfer: [...selectionFlags, ...importFlags, ...transferFlags],
+};
 
 function address({ engineer, role, workstream }: EngineerAddress) {
   return `${role ? ENGINEER_ROLES[role] : 'Engineer'} #${engineer}${workstream ? ` (${JSON.stringify(workstream)})` : ''}`;
@@ -55,12 +76,55 @@ async function main() {
       background: { type: 'boolean' }, json: { type: 'boolean' },
       port: { type: 'string' }, help: { type: 'boolean', short: 'h' },
       version: { type: 'boolean', short: 'v' },
+      scope: { type: 'string' }, session: { type: 'string', multiple: true }, file: { type: 'string', multiple: true },
+      'from-cwd': { type: 'string' }, 'to-cwd': { type: 'string' }, 'claude-memory-dir': { type: 'string' },
+      'to-claude-memory-dir': { type: 'string' }, 'dry-run': { type: 'boolean' }, 'skip-conflicts': { type: 'boolean' },
     },
   });
   const [command, ...args] = positionals;
   const directory = values['data-dir'];
   if (values.version || command === 'version') { console.log(serverInfo.version); return; }
   if (values.help || !command) { console.log(help); return; }
+  if (command === 'memory') {
+    const [action, path, ...extra] = args;
+    if (!Object.hasOwn(memoryFlags, action) || extra.length || (action === 'list' ? path !== undefined : !path)) throw new Error(help);
+    for (const option of Object.keys(values)) {
+      if (!memoryFlags[action].includes(option)) throw new Error('Unexpected option for memory ' + action + ': --' + option);
+    }
+    const selection: Selection = {
+      provider: values.agent as Selection['provider'], scope: values.scope as Selection['scope'],
+      sessionIds: values.session, cwd: values.cwd, claudeMemoryDir: values['claude-memory-dir'], files: values.file,
+    };
+    const options = { fromCwd: values['from-cwd'], dryRun: values['dry-run'], skipConflicts: values['skip-conflicts'] };
+    const input = path === '-' ? process.stdin : path;
+    let result;
+    switch (action) {
+      case 'list': result = await listMemory(selection); break;
+      case 'inspect': result = await inspectMemory(input); break;
+      case 'export':
+        result = await exportMemory(path === '-' ? process.stdout : path, selection);
+        if (path === '-') return;
+        break;
+      case 'import':
+        result = await importMemory(input, { ...options, cwd: values.cwd, claudeMemoryDir: values['claude-memory-dir'] });
+        if (result.conflicts.length && !options.dryRun && !options.skipConflicts) process.exitCode = 2;
+        break;
+      case 'transfer':
+        result = await transferMemory(path, selection, {
+          ...options, cwd: values['to-cwd'], claudeMemoryDir: values['to-claude-memory-dir'],
+        });
+        if (result.destination.conflicts.length && !options.dryRun && !options.skipConflicts) process.exitCode = 2;
+        break;
+      default: throw new Error(help);
+    }
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+  for (const option of [...selectionFlags, ...importFlags, ...transferFlags]) {
+    if (option !== 'agent' && option !== 'cwd' && Object.hasOwn(values, option)) {
+      throw new Error('Unexpected option: --' + option);
+    }
+  }
   if (command === 'mcp') return serveMcp(directory, values.cwd, values.agent as Provider | undefined);
   if (command === 'ui') {
     const port = Number(values.port ?? 4321);
